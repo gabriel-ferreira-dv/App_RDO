@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../auth/models/usuario.dart';
-import '../../../sincronizacao/sincronizacao_service.dart';
-import '../../inicio_service.dart';
+import '../viewmodels/inicio_view_model.dart';
 import '../widgets/painel_do_inicio.dart';
-import '../../../../app/dependencias.dart';
 
 // Aba Início: busca o resumo do dia e acompanha o envio; o conteúdo é o
 // PainelDoInicio. A navegação é da casca (HomePage), que passa os atalhos.
-class InicioPage extends StatefulWidget {
+class InicioPage extends StatelessWidget {
   final Usuario usuario;
   final bool ehSupervisor;
   final bool ehAdmin;
@@ -37,51 +37,70 @@ class InicioPage extends StatefulWidget {
   });
 
   @override
-  State<InicioPage> createState() => _InicioPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().inicio(usuario)..carregar(),
+      child: InicioView(
+        ehSupervisor: ehSupervisor,
+        ehAdmin: ehAdmin,
+        aoNovoRegistro: aoNovoRegistro,
+        aoVerHistorico: aoVerHistorico,
+        aoVerParadas: aoVerParadas,
+        aoVerRelatorio: aoVerRelatorio,
+        aoVerEquipe: aoVerEquipe,
+        aoVerRegistrosDosUsuarios: aoVerRegistrosDosUsuarios,
+        aoVerAtualizacoes: aoVerAtualizacoes,
+        aoVerComoUsar: aoVerComoUsar,
+      ),
+    );
+  }
 }
 
-class _InicioPageState extends State<InicioPage> {
-  final _envio = Dependencias.sincronizacao;
-  ResumoDoDia _resumo = const ResumoDoDia();
+class InicioView extends StatelessWidget {
+  final bool ehSupervisor;
+  final bool ehAdmin;
+  final VoidCallback aoNovoRegistro;
+  final VoidCallback aoVerHistorico;
+  final VoidCallback aoVerParadas;
+  final VoidCallback aoVerRelatorio;
+  final VoidCallback aoVerEquipe;
+  final VoidCallback aoVerRegistrosDosUsuarios;
+  final VoidCallback aoVerAtualizacoes;
+  final VoidCallback aoVerComoUsar;
 
-  @override
-  void initState() {
-    super.initState();
-    _carregarResumo();
-    // Antes da primeira rodada o estado não tem as contagens.
-    if (_envio.estado.value.pendentes == null) _envio.atualizarPendentes();
-  }
-
-  Future<void> _carregarResumo() async {
-    final resumo = await InicioService.instancia.resumoDoDia(widget.usuario);
-    if (mounted) setState(() => _resumo = resumo);
-  }
-
-  // Puxar para baixo: relê o dia e tenta enviar o que falta.
-  Future<void> _atualizar() async {
-    await Future.wait([_carregarResumo(), _envio.sincronizar()]);
-  }
+  const InicioView({
+    super.key,
+    required this.ehSupervisor,
+    this.ehAdmin = false,
+    required this.aoNovoRegistro,
+    required this.aoVerHistorico,
+    required this.aoVerParadas,
+    required this.aoVerRelatorio,
+    required this.aoVerEquipe,
+    required this.aoVerRegistrosDosUsuarios,
+    required this.aoVerAtualizacoes,
+    required this.aoVerComoUsar,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<InicioViewModel>();
     return RefreshIndicator(
-      onRefresh: _atualizar,
-      child: ValueListenableBuilder<EstadoDoEnvio>(
-        valueListenable: _envio.estado,
-        builder: (context, envio, _) => PainelDoInicio(
-          envio: envio,
-          resumo: _resumo,
-          ehSupervisor: widget.ehSupervisor,
-          ehAdmin: widget.ehAdmin,
-          aoNovoRegistro: widget.aoNovoRegistro,
-          aoVerHistorico: widget.aoVerHistorico,
-          aoVerParadas: widget.aoVerParadas,
-          aoVerRelatorio: widget.aoVerRelatorio,
-          aoVerEquipe: widget.aoVerEquipe,
-          aoVerRegistrosDosUsuarios: widget.aoVerRegistrosDosUsuarios,
-          aoVerAtualizacoes: widget.aoVerAtualizacoes,
-          aoVerComoUsar: widget.aoVerComoUsar,
-        ),
+      onRefresh: vm.atualizar,
+      child: PainelDoInicio(
+        envio: vm.envio,
+        resumo: vm.resumo,
+        ehSupervisor: ehSupervisor,
+        ehAdmin: ehAdmin,
+        aoNovoRegistro: aoNovoRegistro,
+        aoVerHistorico: aoVerHistorico,
+        aoVerParadas: aoVerParadas,
+        aoVerRelatorio: aoVerRelatorio,
+        aoVerEquipe: aoVerEquipe,
+        aoVerRegistrosDosUsuarios: aoVerRegistrosDosUsuarios,
+        aoVerAtualizacoes: aoVerAtualizacoes,
+        aoVerComoUsar: aoVerComoUsar,
       ),
     );
   }

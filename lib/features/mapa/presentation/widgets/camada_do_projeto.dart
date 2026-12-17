@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
+import '../../../../config/app_config.dart';
 import '../../../../core/dados_remotos.dart';
 import '../../data/datasources/mapas_do_projeto.dart';
 
 // Imagem de satélite (Esri). Acima do zoom 18 estica as imagens do 18.
 TileLayer camadaDeSatelite() => TileLayer(
-      urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/'
-          'World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      userAgentPackageName: 'com.example.namer_app',
+      urlTemplate: '${AppConfig.sateliteUrl}/{z}/{y}/{x}',
+      userAgentPackageName: AppConfig.pacoteDoApp,
       maxNativeZoom: 18,
     );
 
@@ -17,21 +18,26 @@ TileLayer camadaDeSatelite() => TileLayer(
 // Só aparecem a partir de [zoomMinimo]: de longe seriam centenas de peças.
 // A chave liga cada camada ao seu mapa: quando a lista de mapas visíveis
 // muda, nenhuma camada herda as peças de outro.
-List<Widget> camadasDoProjeto({double zoomMinimo = 14}) => [
-      for (final grade in mapasVisiveis())
-        CamadaDoProjeto(grade,
-            key: ValueKey(grade.pastaDasPecas), zoomMinimo: zoomMinimo),
-    ];
+List<Widget> camadasDoProjeto(BuildContext context, {double zoomMinimo = 14}) {
+  final dados = context.read<DadosRemotos>();
+  return [
+    for (final grade in context.read<MapasDoProjeto>().visiveis())
+      CamadaDoProjeto(grade, dados,
+          key: ValueKey(grade.pastaDasPecas), zoomMinimo: zoomMinimo),
+  ];
+}
 
 // Um mapa do projeto sobre o satélite. Guarda as peças já vistas para não
 // recarregar a cada movimento, e solta as que ficam longe da tela.
 class CamadaDoProjeto extends StatefulWidget {
   final GradeDoMapa grade;
+  final DadosRemotos dados;
 
   // Abaixo deste zoom não carrega nada.
   final double zoomMinimo;
 
-  const CamadaDoProjeto(this.grade, {super.key, this.zoomMinimo = 14});
+  const CamadaDoProjeto(this.grade, this.dados,
+      {super.key, this.zoomMinimo = 14});
 
   @override
   State<CamadaDoProjeto> createState() => _CamadaDoProjetoState();
@@ -116,7 +122,8 @@ class _CamadaDoProjetoState extends State<CamadaDoProjeto> {
             bottomLeftCorner: grade.canto(linha + 1, coluna),
             bottomRightCorner: grade.canto(linha + 1, coluna + 1),
             // Peça baixada do servidor (.webp, bem menor que PNG).
-            imageProvider: imagemOverlay(grade.pastaDasPecas, '$chave.webp'),
+            imageProvider:
+                widget.dados.imagemOverlay(grade.pastaDasPecas, '$chave.webp'),
             gaplessPlayback: true,
             opacity: 0.8,
           ),

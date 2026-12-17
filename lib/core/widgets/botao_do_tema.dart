@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../theme/modo_do_tema.dart';
 
@@ -14,7 +15,7 @@ class BotaoDoTema extends StatelessWidget {
       tooltip: escuro ? 'Modo claro' : 'Modo escuro',
       icon: Icon(escuro ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
       onPressed: () =>
-          ModoDoTema.instancia.alternar(Theme.of(context).brightness),
+          context.read<ModoDoTema>().alternar(Theme.of(context).brightness),
     );
   }
 }

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../../core/widgets/seletor_de_dia.dart';
 import '../../../auth/models/usuario.dart';
 import '../../../registro/domain/entities/campos_do_registro.dart';
@@ -15,34 +16,32 @@ import 'mapa_avanco_page.dart';
 import 'montar_equipe_page.dart';
 
 // Aba Equipe do supervisor: o dia de cada encarregado e o relatório
-// consolidado. Só desenha o ViewModel e cuida da navegação.
-class SupervisorPage extends StatefulWidget {
+// consolidado.
+class SupervisorPage extends StatelessWidget {
   final Usuario usuario;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final SupervisorViewModel? viewModel;
-
-  const SupervisorPage({super.key, required this.usuario, this.viewModel});
+  const SupervisorPage({super.key, required this.usuario});
 
   @override
-  State<SupervisorPage> createState() => _SupervisorPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().supervisor(usuario)..carregar(),
+      child: const SupervisorView(),
+    );
+  }
 }
 
-class _SupervisorPageState extends State<SupervisorPage> {
-  late final SupervisorViewModel _vm =
-      widget.viewModel ?? Dependencias.supervisor(widget.usuario);
+// Só desenha o ViewModel e cuida da navegação.
+class SupervisorView extends StatefulWidget {
+  const SupervisorView({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    _vm.carregar();
-  }
+  State<SupervisorView> createState() => _SupervisorViewState();
+}
 
-  @override
-  void dispose() {
-    _vm.dispose();
-    super.dispose();
-  }
+class _SupervisorViewState extends State<SupervisorView> {
+  late final _vm = context.read<SupervisorViewModel>();
 
   void _avisar(String texto) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
@@ -112,78 +111,76 @@ class _SupervisorPageState extends State<SupervisorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) => RefreshIndicator(
-        onRefresh: _vm.carregar,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: SeletorDeDia(
-                    dia: _vm.dia,
-                    hoje: _vm.hoje,
-                    habilitado: !_vm.carregando,
-                    aoMudar: _vm.mudarDia,
-                  ),
+    final vm = context.watch<SupervisorViewModel>();
+    return RefreshIndicator(
+      onRefresh: vm.carregar,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SeletorDeDia(
+                  dia: vm.dia,
+                  hoje: vm.hoje,
+                  habilitado: !vm.carregando,
+                  aoMudar: vm.mudarDia,
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: _montarEquipe,
-                  icon: const Icon(Icons.group_add, size: 18),
-                  label: const Text('Equipe'),
-                ),
-              ],
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _montarEquipe,
+                icon: const Icon(Icons.group_add, size: 18),
+                label: const Text('Equipe'),
+              ),
+            ],
+          ),
+          if (vm.temEquipe) ...[
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: _abrirMapaDeAvanco,
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Mapa de avanço da equipe'),
             ),
-            if (_vm.temEquipe) ...[
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                onPressed: _abrirMapaDeAvanco,
-                icon: const Icon(Icons.map_outlined),
-                label: const Text('Mapa de avanço da equipe'),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (_vm.carregando)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (!_vm.temEquipe)
-              const EquipeVazia()
-            else ...[
-              for (final cartao in _vm.cartoes)
-                CartaoDoEncarregado(cartao: cartao, aoCorrigir: _corrigir),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                value: _vm.incluirFotos,
-                onChanged: _vm.definirIncluirFotos,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Incluir fotos no relatório',
-                    style: TextStyle(fontSize: 14)),
-                subtitle: const Text(
-                  'Deixa o PDF bem maior e mais lento de gerar — precisa baixar '
-                  'todas as fotos do dia.',
-                  style: TextStyle(fontSize: 12),
-                ),
-              ),
-              const SizedBox(height: 8),
-              ElevatedButton.icon(
-                onPressed: _vm.gerando ? null : _gerarRelatorio,
-                icon: _vm.gerando
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.picture_as_pdf),
-                label: Text(_vm.rotuloDoRelatorio),
-              ),
-            ],
           ],
-        ),
+          const SizedBox(height: 12),
+          if (vm.carregando)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (!vm.temEquipe)
+            const EquipeVazia()
+          else ...[
+            for (final cartao in vm.cartoes)
+              CartaoDoEncarregado(cartao: cartao, aoCorrigir: _corrigir),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              value: vm.incluirFotos,
+              onChanged: vm.definirIncluirFotos,
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Incluir fotos no relatório',
+                  style: TextStyle(fontSize: 14)),
+              subtitle: const Text(
+                'Deixa o PDF bem maior e mais lento de gerar — precisa baixar '
+                'todas as fotos do dia.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: vm.gerando ? null : _gerarRelatorio,
+              icon: vm.gerando
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.picture_as_pdf),
+              label: Text(vm.rotuloDoRelatorio),
+            ),
+          ],
+        ],
       ),
     );
   }

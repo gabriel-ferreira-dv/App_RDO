@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:namer_app/core/obra/obra_atual.dart';
 import 'package:namer_app/features/registro/domain/entities/campos_do_registro.dart';
 import 'package:namer_app/features/registro/domain/entities/lista_de_estacas.dart';
 import 'package:namer_app/features/registro/domain/entities/registro.dart';
@@ -64,6 +65,7 @@ void main() {
       vm = EditarRegistroViewModel(
         catalogo: CatalogoFalso(),
         estacas: EstacasFalsas(),
+        obra: ObraAtual(),
         original: _original,
       );
       await vm.carregar();

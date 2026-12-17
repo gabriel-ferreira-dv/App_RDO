@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../../app/rotas.dart';
 import '../../../auth/models/usuario.dart';
 import '../../domain/entities/paralisacao.dart';
@@ -19,15 +20,11 @@ class ParalisacoesDoDia extends StatefulWidget {
   // Chamado depois de registrar, editar ou retomar.
   final VoidCallback? aoMudar;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final ParalisacoesDoDiaViewModel? viewModel;
-
   const ParalisacoesDoDia({
     super.key,
     required this.usuario,
     this.dia,
     this.aoMudar,
-    this.viewModel,
   });
 
   @override
@@ -35,24 +32,30 @@ class ParalisacoesDoDia extends StatefulWidget {
 }
 
 class _ParalisacoesDoDiaState extends State<ParalisacoesDoDia> {
-  late final ParalisacoesDoDiaViewModel _vm = widget.viewModel ??
-      Dependencias.paralisacoesDoDia(
-        usuario: widget.usuario,
-        dia: widget.dia,
-        aoMudar: () => widget.aoMudar?.call(),
-      );
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().paralisacoesDoDia(
+                usuario: widget.usuario,
+                dia: widget.dia,
+                // O create roda uma vez; o widget aqui é sempre o mais novo.
+                aoMudar: () => widget.aoMudar?.call(),
+              )..carregar(),
+      child: const ParalisacoesDoDiaView(),
+    );
+  }
+}
+
+class ParalisacoesDoDiaView extends StatefulWidget {
+  const ParalisacoesDoDiaView({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    _vm.carregar();
-  }
+  State<ParalisacoesDoDiaView> createState() => _ParalisacoesDoDiaViewState();
+}
 
-  @override
-  void dispose() {
-    _vm.dispose();
-    super.dispose();
-  }
+class _ParalisacoesDoDiaViewState extends State<ParalisacoesDoDiaView> {
+  late final _vm = context.read<ParalisacoesDoDiaViewModel>();
 
   Future<void> _abrir([Paralisacao? paralisacao]) async {
     await Rotas.formularioDeParalisacao(
@@ -74,42 +77,40 @@ class _ParalisacoesDoDiaState extends State<ParalisacoesDoDia> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) => Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Cabecalho(titulo: _vm.titulo, totalParado: _vm.totalParado),
-              const SizedBox(height: 8),
-              if (_vm.carregando)
-                const Center(child: CircularProgressIndicator())
-              else
-                ..._conteudo(context),
-            ],
-          ),
+    final vm = context.watch<ParalisacoesDoDiaViewModel>();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Cabecalho(titulo: vm.titulo, totalParado: vm.totalParado),
+            const SizedBox(height: 8),
+            if (vm.carregando)
+              const Center(child: CircularProgressIndicator())
+            else
+              ..._conteudo(context, vm),
+          ],
         ),
       ),
     );
   }
 
-  List<Widget> _conteudo(BuildContext context) {
+  List<Widget> _conteudo(BuildContext context, ParalisacoesDoDiaViewModel vm) {
     final theme = Theme.of(context);
-    final resumo = _vm.resumo;
+    final resumo = vm.resumo;
     return [
       for (final p in resumo.emAndamento)
         CartaoParadoAgora(
-          titulo: _vm.paradoDesde(p),
+          titulo: vm.paradoDesde(p),
           detalhe: p.localEObservacao,
           aoRetomar: () => _retomar(p),
           aoEditar: () => _abrir(p),
         ),
       if (resumo.semParalisacoes)
         Text(
-          _vm.semParalisacoes,
+          vm.semParalisacoes,
           style: theme.textTheme.bodySmall
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),

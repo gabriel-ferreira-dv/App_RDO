@@ -75,8 +75,9 @@ Future<Uint8List> gerarPdfDaEquipe({
   required List<List<FotoConsolidada>> fotos,
   required String supervisor,
   required DateTime dia,
+  required MapaDoRelatorio mapaDoRelatorio,
 }) async {
-  final mapa = await montarMapaDasAtividades([
+  final mapa = await mapaDoRelatorio.montar([
     for (final resumo in resumos)
       for (final r in resumo.registros)
         (

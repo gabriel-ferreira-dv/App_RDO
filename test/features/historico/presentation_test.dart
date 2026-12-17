@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:namer_app/features/auth/models/usuario.dart';
 import 'package:namer_app/features/historico/data/repositories/historico_repository_impl.dart';
 import 'package:namer_app/features/historico/domain/entities/item_do_historico.dart';
 import 'package:namer_app/features/historico/presentation/pages/historico_page.dart';
 import 'package:namer_app/features/historico/presentation/viewmodels/historico_view_model.dart';
 
+import '../../support/com_provedores.dart';
 import 'fakes.dart';
 
 HistoricoViewModel _vm(RepositorioFalso repositorio,
@@ -144,12 +144,10 @@ void main() {
   });
 
   group('Tela', () {
-    final usuario = Usuario(
-        id: 1, nome: 'Ana', email: 'ana@cbm.com', senhaHash: '', criadoEm: '');
-
     Future<void> abrir(WidgetTester tester, HistoricoViewModel vm) async {
       await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: HistoricoPage(usuario: usuario, viewModel: vm)),
+        home:
+            Scaffold(body: comViewModel(vm..carregar(), const HistoricoView())),
       ));
       await tester.pumpAndSettle();
     }

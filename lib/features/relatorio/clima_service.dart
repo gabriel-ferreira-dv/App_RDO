@@ -1,9 +1,8 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
+
+import '../../config/app_config.dart';
 import '../../core/extensions/data_hora_extensions.dart';
+import '../../core/rede/cliente_http.dart';
 
 // Condição sugerida para um período, com a chuva estimada.
 class ClimaDoPeriodo {
@@ -78,14 +77,10 @@ Map<String, ClimaDoPeriodo> classificarClima({
 
 // Tempo hora a hora do Open-Meteo, para sugerir o clima do RDO. É modelo
 // meteorológico, não estação: serve de ponto de partida, o encarregado confere.
-// ATENÇÃO: a API gratuita do Open-Meteo é para uso não comercial. Para uso na
-// empresa, contrate uma chave e troque [_host] por customer-api.open-meteo.com
-// com &apikey=... (ver open-meteo.com/en/pricing).
 class ClimaService {
-  ClimaService._interno();
-  static final ClimaService instancia = ClimaService._interno();
+  ClimaService(this._http);
 
-  static const String _host = 'api.open-meteo.com';
+  final ClienteHttp _http;
 
   // Sugestão por período para [dia] em ([latitude], [longitude]); null sem
   // internet ou se a consulta falhar.
@@ -95,27 +90,17 @@ class ClimaService {
     required double longitude,
     bool incluirNoite = false,
   }) async {
-    final uri = Uri.https(_host, '/v1/forecast', {
-      'latitude': latitude.toStringAsFixed(3),
-      'longitude': longitude.toStringAsFixed(3),
-      'hourly': 'precipitation,cloud_cover,weather_code',
-      // Horas no fuso da obra, sem sufixo: comparáveis com o dia local.
-      'timezone': 'America/Sao_Paulo',
-      'start_date': dia.dataIso,
-      // O dia seguinte entra pela noite (até as 6h).
-      'end_date': DateTime(dia.year, dia.month, dia.day + 1).dataIso,
-    });
-
-    final cliente = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final pedido = await cliente.getUrl(uri);
-      final resposta = await pedido.close().timeout(const Duration(seconds: 10));
-      final corpo = await resposta.transform(utf8.decoder).join();
-      if (resposta.statusCode != 200) {
-        debugPrint('Clima: Open-Meteo respondeu ${resposta.statusCode}: $corpo');
-        return null;
-      }
-      final json = jsonDecode(corpo) as Map<String, dynamic>;
+      final json = await _http.getJson(AppConfig.openMeteoUrl, parametros: {
+        'latitude': latitude.toStringAsFixed(3),
+        'longitude': longitude.toStringAsFixed(3),
+        'hourly': 'precipitation,cloud_cover,weather_code',
+        // Horas no fuso da obra, sem sufixo: comparáveis com o dia local.
+        'timezone': AppConfig.fusoDaObra,
+        'start_date': dia.dataIso,
+        // O dia seguinte entra pela noite (até as 6h).
+        'end_date': DateTime(dia.year, dia.month, dia.day + 1).dataIso,
+      });
       return classificarClima(
         horario: json['hourly'] as Map<String, dynamic>,
         dia: dia,
@@ -125,8 +110,6 @@ class ClimaService {
     } catch (e) {
       debugPrint('Clima: consulta falhou: $e');
       return null;
-    } finally {
-      cliente.close();
     }
   }
 }

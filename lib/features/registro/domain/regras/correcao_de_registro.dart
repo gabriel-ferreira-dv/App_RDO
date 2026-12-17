@@ -1,3 +1,4 @@
+import '../../../../core/obra/config_da_obra.dart';
 import '../entities/campos_do_registro.dart';
 import '../entities/estaca_do_projeto.dart';
 import 'vias_estaqueamento.dart';
@@ -8,6 +9,7 @@ const List<String> unidadesDeMedicao = ['m³', 'm²', 'm', 'un', 'kg', 't', 'vb'
 // mesmas regras do formulário de registro. Devolve o erro para mostrar, ou os
 // campos.
 ({CamposDoRegistro? campos, String? erro}) montarCamposCorrigidos({
+  required ConfigDaObra obra,
   required String? trecho,
   required String? km,
   required String? via,
@@ -25,10 +27,10 @@ const List<String> unidadesDeMedicao = ['m³', 'm²', 'm', 'un', 'kg', 't', 'vb'
       (campos: null, erro: texto);
 
   if (trecho == null) return erro('Selecione o trecho');
-  final pedeKm = trechoTemKm(trecho);
+  final pedeKm = obra.trechoTemKm(trecho);
   if (pedeKm && km == null) return erro('Selecione o KM');
-  final pedeVia = trechoTemVia(trecho);
-  final pedeEstaca = trechoTemEstaca(trecho);
+  final pedeVia = obra.trechoTemVia(trecho);
+  final pedeEstaca = obra.trechoTemEstaca(trecho);
   if (pedeVia && via == null) return erro('Selecione o sentido da via');
   if (pedeEstaca && (estacaInicial == null || estacaFinal == null)) {
     return erro('Selecione a estaca inicial e final');

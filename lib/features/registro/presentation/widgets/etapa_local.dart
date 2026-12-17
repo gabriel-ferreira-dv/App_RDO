@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/regras/vias_estaqueamento.dart';
 import '../viewmodels/formulario_de_registro.dart';
 import 'campo_pesquisa_unico.dart';
 import 'seletor_de_autoria.dart';
@@ -110,13 +109,13 @@ class EtapaLocal extends StatelessWidget {
               child: SegmentedButton<String>(
                 segments: [
                   ButtonSegment(
-                    value: viaSul,
-                    label: Text(viaSul),
+                    value: f.viaSul,
+                    label: Text(f.viaSul),
                     icon: const Icon(Icons.south),
                   ),
                   ButtonSegment(
-                    value: viaNorte,
-                    label: Text(viaNorte),
+                    value: f.viaNorte,
+                    label: Text(f.viaNorte),
                     icon: const Icon(Icons.north),
                   ),
                 ],

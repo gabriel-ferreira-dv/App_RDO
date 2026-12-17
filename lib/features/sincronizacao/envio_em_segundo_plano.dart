@@ -7,11 +7,10 @@ import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:workmanager/workmanager.dart';
 
-import '../../core/supabase_config.dart';
-import '../auth/auth_service.dart';
+import '../../app/composicao/servicos.dart';
+import '../../config/app_config.dart';
 import 'sincronizacao_service.dart';
 import 'trava_do_envio.dart';
-import '../../app/dependencias.dart';
 
 // Envio em segundo plano: o WorkManager do Android acorda o app quando há
 // internet, mesmo com ele fechado, e sobe o que ficou no aparelho (registros,
@@ -44,13 +43,14 @@ void despacharTarefaDeEnvio() {
 
 // Lado do app aberto: liga as tarefas e atende os pedidos delas.
 class EnvioEmSegundoPlano {
-  EnvioEmSegundoPlano._();
+  EnvioEmSegundoPlano(this._sincronizacao);
 
-  static ReceivePort? _porta;
-  static AppLifecycleListener? _ciclo;
+  final SincronizacaoService _sincronizacao;
+  ReceivePort? _porta;
+  AppLifecycleListener? _ciclo;
 
   // No main, depois do Supabase.
-  static Future<void> iniciarNoApp() async {
+  Future<void> iniciarNoApp() async {
     if (!Platform.isAndroid) return;
     _abrirPortaDoApp();
     try {
@@ -67,21 +67,21 @@ class EnvioEmSegundoPlano {
       return;
     }
     // Rodada que termina com pendência deixa a tarefa avulsa esperando a rede.
-    Dependencias.sincronizacao.estado.addListener(_aoTerminarRodada);
+    _sincronizacao.estado.addListener(_aoTerminarRodada);
     // E ao sair do app, caso algo tenha entrado depois da última rodada.
     _ciclo ??= AppLifecycleListener(onHide: agendarSeHouverPendencia);
   }
 
-  static void _aoTerminarRodada() {
-    final estado = Dependencias.sincronizacao.estado.value;
+  void _aoTerminarRodada() {
+    final estado = _sincronizacao.estado.value;
     final pendentes = estado.pendentes;
     if (estado.enviando || pendentes == null) return;
     if (_total(pendentes) > 0) agendar();
   }
 
-  static Future<void> agendarSeHouverPendencia() async {
+  Future<void> agendarSeHouverPendencia() async {
     try {
-      if (_total(await Dependencias.sincronizacao.contarPendentes()) > 0) {
+      if (_total(await _sincronizacao.contarPendentes()) > 0) {
         await agendar();
       }
     } catch (e) {
@@ -109,7 +109,7 @@ class EnvioEmSegundoPlano {
 
   // A tarefa manda uma porta de resposta: o app avisa que recebeu, roda a
   // sincronização e avisa como terminou.
-  static void _abrirPortaDoApp() {
+  void _abrirPortaDoApp() {
     _porta?.close();
     final porta = _porta = ReceivePort();
     IsolateNameServer.removePortNameMapping(_portaDoApp);
@@ -117,7 +117,7 @@ class EnvioEmSegundoPlano {
     porta.listen((mensagem) async {
       if (mensagem is! SendPort) return;
       mensagem.send(_recebido);
-      final servico = Dependencias.sincronizacao;
+      final servico = _sincronizacao;
       var resultado = await servico.sincronizar();
       if (resultado.erro == SincronizacaoService.erroEmAndamento) {
         await _esperarFimDaRodada(servico);
@@ -151,9 +151,10 @@ int _total(({int registros, int fotos, int paralisacoes}) p) =>
 Future<bool> enviarEmSegundoPlano() async {
   try {
     DartPluginRegistrant.ensureInitialized();
+    final servicos = Servicos();
     // Só a fila de envio: o que vem do servidor espera o app abrir (a tarefa
     // roda a cada 15 min e não precisa gastar o plano de dados à toa).
-    if (_total(await Dependencias.sincronizacao.contarPendentes()) == 0) {
+    if (_total(await servicos.sincronizacao.contarPendentes()) == 0) {
       return true;
     }
 
@@ -166,7 +167,7 @@ Future<bool> enviarEmSegundoPlano() async {
         IsolateNameServer.removePortNameMapping(_portaDoApp);
       }
     }
-    return await _enviarSozinho();
+    return await _enviarSozinho(servicos);
   } catch (e) {
     debugPrint('Envio em segundo plano falhou: $e');
     return false;
@@ -194,23 +195,23 @@ Future<bool?> _pedirAoApp(SendPort app) async {
 }
 
 // App fechado: a tarefa sobe o Supabase e a sessão guardada e envia.
-Future<bool> _enviarSozinho() async {
+Future<bool> _enviarSozinho(Servicos servicos) async {
   final trava = await TravaDoEnvio.doAparelho();
   // O app (aberto agora) ou a outra tarefa já está enviando.
   if (!await trava.pegar()) return true;
   try {
     await Supabase.initialize(
-      url: supabaseUrl,
-      publishableKey: supabasePublishableKey,
+      url: AppConfig.supabaseUrl,
+      publishableKey: AppConfig.supabaseChavePublica,
       authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
     );
     // Sem login online não há como enviar; fica para quando abrir o app.
     if (Supabase.instance.client.auth.currentSession == null) return true;
-    if (await AuthService.instancia.restaurarSessao() == null) return true;
+    if (await servicos.auth.restaurarSessao() == null) return true;
     // A filial decide a pasta das fotos no bucket.
-    await Dependencias.configDaObra.carregarDoAparelho();
+    await servicos.configDaObra.carregarDoAparelho();
 
-    final resultado = await Dependencias.sincronizacao.sincronizar();
+    final resultado = await servicos.sincronizacao.sincronizar();
     debugPrint('Envio em segundo plano: ${resultado.registrosEnviados} '
         'registro(s), ${resultado.fotosEnviadas} foto(s)'
         '${resultado.erro == null ? '' : ' — ${resultado.erro}'}');

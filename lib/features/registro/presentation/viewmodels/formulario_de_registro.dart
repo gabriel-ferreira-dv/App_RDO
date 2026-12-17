@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/estado/descarte_seguro.dart';
+import '../../../../core/obra/obra_atual.dart';
 import '../../../supervisor/domain/entities/encarregado_da_equipe.dart';
 import '../../domain/entities/estaca_do_projeto.dart';
 import '../../domain/entities/lista_de_estacas.dart';
@@ -45,17 +46,20 @@ class FormularioDeRegistro extends ChangeNotifier with DescarteSeguro {
     required LocalizacaoNaObra localizacao,
     required RegistroRepository registros,
     required Ditado ditado,
+    required ObraAtual obra,
   })  : _catalogo = catalogo,
         _estacas = estacas,
         _localizacao = localizacao,
         _registros = registros,
-        _ditado = ditado;
+        _ditado = ditado,
+        _obra = obra;
 
   final CatalogoDaObra _catalogo;
   final EstaqueamentoRepository _estacas;
   final LocalizacaoNaObra _localizacao;
   final RegistroRepository _registros;
   final Ditado _ditado;
+  final ObraAtual _obra;
 
   EtapaDoRegistro etapa = EtapaDoRegistro.local;
 
@@ -99,19 +103,24 @@ class FormularioDeRegistro extends ChangeNotifier with DescarteSeguro {
   // ── Regras que dependem do trecho ─────────────────────────────────────────
 
   // Se o trecho pede a via (os Contornos não pedem).
-  bool get pedeVia => trechoTemVia(trecho);
+  bool get pedeVia => _obra.config.trechoTemVia(trecho);
 
   // Se o trecho pede estaca (as áreas de apoio não pedem).
-  bool get pedeEstaca => trechoTemEstaca(trecho);
+  bool get pedeEstaca => _obra.config.trechoTemEstaca(trecho);
 
   // Se o trecho pede o KM (obra sem KM não pede: estaca direto do trecho).
-  bool get pedeKm => trechoTemKm(trecho);
+  bool get pedeKm => _obra.config.trechoTemKm(trecho);
 
   bool get podeEscolherEstaca =>
       (pedeKm ? km != null : trecho != null) && (!pedeVia || via != null);
 
   // Explicação da atividade escolhida (do guia das atividades).
-  String? get descricaoDaAtividadeEscolhida => descricaoDaAtividade(atividade);
+  String? get descricaoDaAtividadeEscolhida =>
+      _obra.config.descricaoDaAtividade(atividade);
+  Map<String, String> get descricoesDasAtividades =>
+      _obra.config.descricoesAtividades;
+  String get viaSul => _obra.config.viaSul;
+  String get viaNorte => _obra.config.viaNorte;
 
   // "C1 · km 225 · est. 1115 – 1120", para o resumo no topo da etapa 2.
   String get resumoDoLocal {
@@ -299,7 +308,8 @@ class FormularioDeRegistro extends ChangeNotifier with DescarteSeguro {
       return resultado.erro ?? 'Não foi possível usar a localização';
     }
 
-    final comKm = trechoTemKm(sugestao.trecho) && sugestao.km.isNotEmpty;
+    final comKm =
+        _obra.config.trechoTemKm(sugestao.trecho) && sugestao.km.isNotEmpty;
     final listas = await Future.wait([
       comKm ? _catalogo.kms(sugestao.trecho) : Future.value(<String>[]),
       _catalogo.atividades(sugestao.trecho),
@@ -320,7 +330,7 @@ class FormularioDeRegistro extends ChangeNotifier with DescarteSeguro {
 
     final distancia = formatarDistanciaMetros(sugestao.distanciaMetros);
     final noKm = comKm ? ', KM ${sugestao.km}' : '';
-    return trechoTemEstaca(sugestao.trecho)
+    return _obra.config.trechoTemEstaca(sugestao.trecho)
         ? 'Você está a $distancia da Estaca ${sugestao.estaca} no Trecho '
             '${sugestao.trecho}$noKm'
         : 'Você está a $distancia do ${sugestao.trecho}$noKm';
@@ -332,7 +342,8 @@ class FormularioDeRegistro extends ChangeNotifier with DescarteSeguro {
     // Via em branco vira null, que é o "sem via" do seletor e do filtro.
     final viaImportada = registro.via.trim().isEmpty ? null : registro.via;
     // Registro sem KM (obra que não usa) ou trecho que deixou de usar.
-    final comKm = trechoTemKm(registro.trecho) && registro.km.trim().isNotEmpty;
+    final comKm = _obra.config.trechoTemKm(registro.trecho) &&
+        registro.km.trim().isNotEmpty;
     final listas = await Future.wait([
       comKm ? _catalogo.kms(registro.trecho) : Future.value(<String>[]),
       _catalogo.atividades(registro.trecho),

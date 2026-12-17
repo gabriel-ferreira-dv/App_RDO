@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/localizacao_service.dart' show PosicaoGps;
+import '../../../../core/utils/utm.dart';
 import '../../domain/entities/estaca_navegavel.dart';
 import '../../domain/regras/medicao.dart';
 
@@ -11,8 +12,10 @@ class MapaViewModel extends ChangeNotifier {
   MapaViewModel({
     required ValueListenable<PosicaoGps?> posicao,
     required Listenable mudancasNosMapas,
+    required ZonaUtm Function() zonaUtm,
   })  : _gps = posicao,
-        _mapas = mudancasNosMapas {
+        _mapas = mudancasNosMapas,
+        _zonaUtm = zonaUtm {
     _gps.addListener(_aoMoverGps);
     // Permissão e config da obra podem mudar com a tela aberta.
     _mapas.addListener(notifyListeners);
@@ -21,6 +24,7 @@ class MapaViewModel extends ChangeNotifier {
 
   final ValueListenable<PosicaoGps?> _gps;
   final Listenable _mapas;
+  final ZonaUtm Function() _zonaUtm;
 
   LatLng? _posicao;
   double _precisaoMetros = 0;
@@ -34,14 +38,17 @@ class MapaViewModel extends ChangeNotifier {
   bool get seguindoUsuario => _seguindoUsuario;
   EstacaNavegavel? get destino => _destino;
   bool get medindo => _medindo;
-  Medicao get medicao => Medicao(List.unmodifiable(_pontos));
+  Medicao get medicao => Medicao(List.unmodifiable(_pontos), _zonaUtm());
 
   // "Você está a 120.4 m daqui"; null sem GPS ou sem destino.
   String? get distanciaAteODestino {
     final p = _posicao;
     final d = _destino;
     if (p == null || d == null) return null;
-    return 'Você está a ${formatarDistancia(distanciaEmMetros([p, d.ponto]))} '
+    return 'Você está a ${formatarDistancia(distanciaEmMetros([
+          p,
+          d.ponto
+        ], _zonaUtm()))} '
         'daqui';
   }
 

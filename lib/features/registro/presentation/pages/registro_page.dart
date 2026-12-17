@@ -1,26 +1,26 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../auth/models/usuario.dart';
 import '../../../camera/presentation/pages/camera_page.dart';
+import '../../../sincronizacao/sincronizacao_service.dart';
 import '../../domain/entities/registro.dart';
 import '../viewmodels/formulario_de_registro.dart';
 import '../widgets/etapa_local.dart';
 import '../widgets/etapa_servico.dart';
 import '../widgets/guia_das_atividades.dart';
 import 'importar_atividade_page.dart';
-import '../../../../app/dependencias.dart';
 
 // Aba Registro: as etapas Local e Serviço; a terceira é a câmera. O estado e
-// as regras ficam no FormularioDeRegistro; aqui só os avisos e a navegação.
+// as regras ficam no FormularioDeRegistro, que vem da Home; aqui só os avisos
+// e a navegação.
 class RegistroPage extends StatefulWidget {
-  final FormularioDeRegistro formulario;
   final Usuario usuario;
   final List<CameraDescription> cameras;
 
   const RegistroPage({
     super.key,
-    required this.formulario,
     required this.usuario,
     required this.cameras,
   });
@@ -30,7 +30,13 @@ class RegistroPage extends StatefulWidget {
 }
 
 class _RegistroPageState extends State<RegistroPage> {
-  FormularioDeRegistro get _f => widget.formulario;
+  late final FormularioDeRegistro _f;
+
+  @override
+  void initState() {
+    super.initState();
+    _f = context.read<FormularioDeRegistro>();
+  }
 
   void _avisar(String mensagem, {Duration? duracao}) {
     ScaffoldMessenger.of(context)
@@ -66,6 +72,7 @@ class _RegistroPageState extends State<RegistroPage> {
   }
 
   Future<void> _tirarFotos() async {
+    final sincronizacao = context.read<SincronizacaoService>();
     final erro = _f.erroDoServico();
     if (erro != null) {
       _avisar(erro);
@@ -96,46 +103,45 @@ class _RegistroPageState extends State<RegistroPage> {
     );
     _f.depoisDasFotos();
     // Envia já; sem rede, vai quando ela voltar.
-    Dependencias.sincronizacao.sincronizar();
+    sincronizacao.sincronizar();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _f,
-      builder: (context, _) => AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        // Ocupa a tela toda, a partir do topo (o padrão centraliza a etapa).
-        layoutBuilder: (atual, anteriores) => Stack(
-          fit: StackFit.expand,
-          children: [...anteriores, if (atual != null) atual],
+    final f = context.watch<FormularioDeRegistro>();
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      // Ocupa a tela toda, a partir do topo (o padrão centraliza a etapa).
+      layoutBuilder: (atual, anteriores) => Stack(
+        fit: StackFit.expand,
+        children: [...anteriores, if (atual != null) atual],
+      ),
+      transitionBuilder: (child, animacao) => FadeTransition(
+        opacity: animacao,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.05, 0),
+            end: Offset.zero,
+          ).animate(animacao),
+          child: child,
         ),
-        transitionBuilder: (child, animacao) => FadeTransition(
-          opacity: animacao,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.05, 0),
-              end: Offset.zero,
-            ).animate(animacao),
-            child: child,
-          ),
-        ),
-        child: KeyedSubtree(
-          key: ValueKey(_f.etapa),
-          child: _f.etapa == EtapaDoRegistro.local
-              ? EtapaLocal(
-                  formulario: _f,
-                  aoUsarLocalizacao: _usarLocalizacao,
-                  aoImportar: _importar,
-                  aoAvancar: _avancar,
-                )
-              : EtapaServico(
-                  formulario: _f,
-                  aoAbrirGuia: () => mostrarGuiaDasAtividades(context),
-                  aoDitar: _ditar,
-                  aoTirarFotos: _tirarFotos,
-                ),
-        ),
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(f.etapa),
+        child: f.etapa == EtapaDoRegistro.local
+            ? EtapaLocal(
+                formulario: f,
+                aoUsarLocalizacao: _usarLocalizacao,
+                aoImportar: _importar,
+                aoAvancar: _avancar,
+              )
+            : EtapaServico(
+                formulario: f,
+                aoAbrirGuia: () => mostrarGuiaDasAtividades(
+                    context, f.descricoesDasAtividades),
+                aoDitar: _ditar,
+                aoTirarFotos: _tirarFotos,
+              ),
       ),
     );
   }

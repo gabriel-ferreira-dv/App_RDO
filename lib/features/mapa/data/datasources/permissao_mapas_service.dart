@@ -2,14 +2,15 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/obra/obra_atual.dart';
 import '../../domain/regras/mapas_da_obra.dart';
 
 // Grupos de mapa do usuário, da tabela `mapas_usuario` do Supabase. Fica
 // guardado no aparelho (o mapa funciona sem sinal). Sem linha nenhuma, vale CBM.
 class PermissaoMapasService {
-  PermissaoMapasService._interno();
-  static final PermissaoMapasService instancia =
-      PermissaoMapasService._interno();
+  PermissaoMapasService(this._obra);
+
+  final ObraAtual _obra;
 
   static const String tabela = 'mapas_usuario';
   static const String _chavePrefs = 'grupos_de_mapa';
@@ -18,7 +19,8 @@ class PermissaoMapasService {
   final ValueNotifier<Set<String>> grupos = ValueNotifier({grupoCbm});
 
   // true se o mapa [nome] pertence a um grupo deste usuário.
-  bool podeVerMapa(String nome) => grupos.value.contains(grupoDoMapa(nome));
+  bool podeVerMapa(String nome) =>
+      grupos.value.contains(_obra.config.grupoDoMapa(nome));
 
   // Lê a permissão guardada no aparelho (no boot).
   Future<void> carregarDoAparelho() async {

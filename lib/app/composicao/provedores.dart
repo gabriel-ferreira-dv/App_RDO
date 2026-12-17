@@ -1,0 +1,61 @@
+import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+
+import '../../core/dados_remotos.dart';
+import '../../core/localizacao_service.dart';
+import '../../core/obra/filial_do_usuario.dart';
+import '../../core/obra/obra_atual.dart';
+import '../../core/theme/modo_do_tema.dart';
+import '../../features/admin/domain/repositories/admin_repository.dart';
+import '../../features/auth/auth_service.dart';
+import '../../features/inicio/inicio_service.dart';
+import '../../features/mapa/data/datasources/mapas_do_projeto.dart';
+import '../../features/mapa/data/datasources/permissao_mapas_service.dart';
+import '../../features/notificacoes/avisos_service.dart';
+import '../../features/notificacoes/lembretes_service.dart';
+import '../../features/notificacoes/mensagens_service.dart';
+import '../../features/obra/config_da_obra_service.dart';
+import '../../features/paralisacao/domain/repositories/paralisacao_repository.dart';
+import '../../features/registro/data/datasources/edicao_registro_service.dart';
+import '../../features/registro/domain/repositories/registro_repository.dart';
+import '../../features/relatorio/clima_service.dart';
+import '../../features/relatorio/equipe_simova_service.dart';
+import '../../features/relatorio/relatorio_service.dart';
+import '../../features/relatorio/turno_do_usuario.dart';
+import '../../features/relatorio/turno_noturno.dart';
+import '../../features/sincronizacao/atualizacao_app_service.dart';
+import '../../features/sincronizacao/atualizacao_dados_service.dart';
+import '../../features/sincronizacao/sincronizacao_service.dart';
+import '../../features/supervisor/domain/repositories/equipe_repository.dart';
+import 'fabrica_de_view_models.dart';
+import 'servicos.dart';
+
+List<SingleChildWidget> provedoresDoApp(Servicos s) => [
+      Provider<FabricaDeViewModels>.value(value: FabricaDeViewModels(s)),
+      ChangeNotifierProvider<ModoDoTema>.value(value: s.modoDoTema),
+      ChangeNotifierProvider<ObraAtual>.value(value: s.obraAtual),
+      ChangeNotifierProvider<AuthService>.value(value: s.auth),
+      Provider<FilialDoUsuario>.value(value: s.filial),
+      Provider<DadosRemotos>.value(value: s.dadosRemotos),
+      Provider<MapasDoProjeto>.value(value: s.mapasDoProjeto),
+      Provider<LocalizacaoService>.value(value: s.localizacao),
+      Provider<PermissaoMapasService>.value(value: s.permissaoMapas),
+      Provider<TurnoNoturnoService>.value(value: s.turnoNoturno),
+      Provider<TurnoDoUsuario>.value(value: s.turnoDoUsuario),
+      Provider<LembretesService>.value(value: s.lembretes),
+      Provider<MensagensService>.value(value: s.mensagens),
+      Provider<AvisosService>.value(value: s.avisos),
+      Provider<ClimaService>.value(value: s.clima),
+      Provider<EquipeSimovaService>.value(value: s.equipeSimova),
+      Provider<EdicaoRegistroService>.value(value: s.edicao),
+      Provider<ConfigDaObraService>.value(value: s.configDaObra),
+      Provider<AtualizacaoDadosService>.value(value: s.atualizacaoDados),
+      Provider<AtualizacaoAppService>.value(value: s.atualizacaoApp),
+      Provider<SincronizacaoService>.value(value: s.sincronizacao),
+      Provider<RegistroRepository>.value(value: s.registros),
+      Provider<ParalisacaoRepository>.value(value: s.paralisacoes),
+      Provider<RelatorioService>.value(value: s.relatorio),
+      Provider<InicioService>.value(value: s.inicio),
+      Provider<EquipeRepository>.value(value: s.equipe),
+      Provider<AdminRepository>.value(value: s.admin),
+    ];

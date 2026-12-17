@@ -1,24 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../../app/rotas.dart';
-import '../../auth_service.dart';
 import '../../models/usuario.dart';
+import '../viewmodels/login_view_model.dart';
 import '../widgets/cabecalho_do_login.dart';
 
-class LoginPage extends StatefulWidget {
+class LoginPage extends StatelessWidget {
   final void Function(Usuario usuario) aoLogar;
 
   const LoginPage({super.key, required this.aoLogar});
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) => context.read<FabricaDeViewModels>().login(),
+      child: LoginView(aoLogar: aoLogar),
+    );
+  }
 }
 
-class _LoginPageState extends State<LoginPage> {
-  bool _modoCadastro = false;
-  bool _carregando = false;
-  bool _senhaVisivel = false;
-  String? _erro;
+class LoginView extends StatefulWidget {
+  final void Function(Usuario usuario) aoLogar;
+
+  const LoginView({super.key, required this.aoLogar});
+
+  @override
+  State<LoginView> createState() => _LoginViewState();
+}
+
+class _LoginViewState extends State<LoginView> {
+  late final _vm = context.read<LoginViewModel>();
 
   final _nomeController = TextEditingController();
   final _matriculaController = TextEditingController();
@@ -35,50 +48,20 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _enviar() async {
-    final email = _emailController.text.trim();
-    final senha = _senhaController.text;
-
-    if (email.isEmpty || senha.isEmpty) {
-      setState(() => _erro = 'Preencha e-mail e senha');
-      return;
-    }
-    if (_modoCadastro && _nomeController.text.trim().isEmpty) {
-      setState(() => _erro = 'Preencha o nome');
-      return;
-    }
-    if (_modoCadastro && _matriculaController.text.trim().isEmpty) {
-      setState(() => _erro = 'Preencha a matrícula');
-      return;
-    }
-
-    setState(() {
-      _carregando = true;
-      _erro = null;
-    });
-
-    final erro = _modoCadastro
-        ? await AuthService.instancia.cadastrar(
-            _nomeController.text.trim(),
-            email,
-            senha,
-            matricula: _matriculaController.text.trim(),
-          )
-        : await AuthService.instancia.login(email, senha);
-
-    if (!mounted) return;
-    setState(() => _carregando = false);
-
-    if (erro != null) {
-      setState(() => _erro = erro);
-      return;
-    }
-
-    widget.aoLogar(AuthService.instancia.usuarioLogado!);
+    final usuario = await _vm.enviar(
+      email: _emailController.text,
+      senha: _senhaController.text,
+      nome: _nomeController.text,
+      matricula: _matriculaController.text,
+    );
+    if (usuario != null && mounted) widget.aoLogar(usuario);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final vm = context.watch<LoginViewModel>();
+    final erro = vm.erro;
     // Ícones claros na barra de status, sobre o cabeçalho grafite.
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -87,7 +70,7 @@ class _LoginPageState extends State<LoginPage> {
           child: Column(
             children: [
               CabecalhoDoLogin(
-                subtitulo: _modoCadastro
+                subtitulo: vm.modoCadastro
                     ? 'Crie sua conta para começar'
                     : 'Entre para continuar',
               ),
@@ -108,7 +91,7 @@ class _LoginPageState extends State<LoginPage> {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (_modoCadastro) ...[
+                                  if (vm.modoCadastro) ...[
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(bottom: 12),
@@ -159,30 +142,27 @@ class _LoginPageState extends State<LoginPage> {
                                     padding: const EdgeInsets.only(bottom: 12),
                                     child: TextField(
                                       controller: _senhaController,
-                                      obscureText: !_senhaVisivel,
+                                      obscureText: !vm.senhaVisivel,
                                       onSubmitted: (_) => _enviar(),
                                       decoration: InputDecoration(
                                         labelText: 'Senha',
                                         prefixIcon:
                                             const Icon(Icons.lock_outline),
                                         suffixIcon: IconButton(
-                                          tooltip: _senhaVisivel
+                                          tooltip: vm.senhaVisivel
                                               ? 'Ocultar senha'
                                               : 'Mostrar senha',
                                           icon: Icon(
-                                            _senhaVisivel
+                                            vm.senhaVisivel
                                                 ? Icons.visibility_off_outlined
                                                 : Icons.visibility_outlined,
                                           ),
-                                          onPressed: () => setState(
-                                            () =>
-                                                _senhaVisivel = !_senhaVisivel,
-                                          ),
+                                          onPressed: vm.alternarSenhaVisivel,
                                         ),
                                       ),
                                     ),
                                   ),
-                                  if (_erro != null)
+                                  if (erro != null)
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(bottom: 12),
@@ -196,7 +176,7 @@ class _LoginPageState extends State<LoginPage> {
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
-                                              _erro!,
+                                              erro,
                                               style: TextStyle(
                                                 color: theme.colorScheme.error,
                                               ),
@@ -207,7 +187,7 @@ class _LoginPageState extends State<LoginPage> {
                                     ),
                                   // A informação vem antes da coleta (LGPD,
                                   // art. 9º).
-                                  if (_modoCadastro)
+                                  if (vm.modoCadastro)
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(bottom: 12),
@@ -225,8 +205,8 @@ class _LoginPageState extends State<LoginPage> {
                                   SizedBox(
                                     width: double.infinity,
                                     child: ElevatedButton(
-                                      onPressed: _carregando ? null : _enviar,
-                                      child: _carregando
+                                      onPressed: vm.carregando ? null : _enviar,
+                                      child: vm.carregando
                                           ? const SizedBox(
                                               width: 18,
                                               height: 18,
@@ -234,7 +214,7 @@ class _LoginPageState extends State<LoginPage> {
                                                 strokeWidth: 2,
                                               ),
                                             )
-                                          : Text(_modoCadastro
+                                          : Text(vm.modoCadastro
                                               ? 'Cadastrar'
                                               : 'Entrar'),
                                     ),
@@ -244,14 +224,9 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                           ),
                           TextButton(
-                            onPressed: _carregando
-                                ? null
-                                : () => setState(() {
-                                      _modoCadastro = !_modoCadastro;
-                                      _erro = null;
-                                    }),
+                            onPressed: vm.carregando ? null : vm.alternarModo,
                             child: Text(
-                              _modoCadastro
+                              vm.modoCadastro
                                   ? 'Já tenho conta — Entrar'
                                   : 'Não tenho conta — Cadastrar',
                             ),

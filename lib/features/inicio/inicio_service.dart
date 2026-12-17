@@ -1,7 +1,8 @@
 import '../auth/models/usuario.dart';
-import '../../app/dependencias.dart';
 import '../paralisacao/domain/entities/paralisacao.dart';
+import '../paralisacao/domain/repositories/paralisacao_repository.dart';
 import '../registro/domain/entities/grupo_atividade.dart';
+import '../registro/domain/repositories/registro_repository.dart';
 import '../relatorio/turno_noturno.dart';
 
 class ResumoDoDia {
@@ -23,19 +24,28 @@ class ResumoDoDia {
 }
 
 class InicioService {
-  InicioService._interno();
-  static final InicioService instancia = InicioService._interno();
+  InicioService({
+    required RegistroRepository registros,
+    required ParalisacaoRepository paralisacoes,
+    required bool Function(Usuario usuario) ehNoturno,
+  })  : _registros = registros,
+        _paralisacoes = paralisacoes,
+        _ehNoturno = ehNoturno;
+
+  final RegistroRepository _registros;
+  final ParalisacaoRepository _paralisacoes;
+  final bool Function(Usuario usuario) _ehNoturno;
 
   Future<ResumoDoDia> resumoDoDia(Usuario usuario) async {
-    final noturno = Dependencias.ehNoturno(usuario);
+    final noturno = _ehNoturno(usuario);
     final agora = DateTime.now();
     final dia = diaDoTurno(agora, noturno: noturno);
     final desde =
         DateTime(dia.year, dia.month, dia.day - 1).toUtc().toIso8601String();
 
-    final fotos = await Dependencias.registros
+    final fotos = await _registros
         .listarFotosComContexto(usuario.id!, desde: desde);
-    final paradas = await Dependencias.paralisacoes
+    final paradas = await _paralisacoes
         .listarDoDia(usuario.id!, dia, noturno: noturno);
     return montarResumoDoDia(
       grupos: agruparPorAtividade(fotos),

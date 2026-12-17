@@ -30,83 +30,49 @@ String decodificarCsv(List<int> bytes) {
   }
 }
 
-// Usa a cópia baixada do servidor; sem ela, a do APK.
-Future<String> _conteudoCsv(String assetPath) async {
-  final remoto = arquivoRemotoOuNull(assetPath.split('/').last);
-  if (remoto != null) return decodificarCsv(await remoto.readAsBytes());
-  final dados = await rootBundle.load(assetPath);
-  return decodificarCsv(dados.buffer.asUint8List());
-}
+// As planilhas da obra: a cópia baixada do servidor ou, sem ela, a do APK.
+class PlanilhasDaObra {
+  const PlanilhasDaObra(this._dados);
 
-Future<List<List<dynamic>>> lerDadosCsv(String data) async {
-  try {
-    final rawData = await _conteudoCsv(data);
-    final dados = Csv().decode(rawData);
-    return dados.isEmpty ? [] : dados.skip(1).toList();
-  } catch (e) {
-    print('Erro ao ler CSV: $e');
-    return [];
+  final DadosRemotos _dados;
+
+  Future<String> _conteudo(String assetPath) async {
+    final remoto = _dados.arquivo(assetPath.split('/').last);
+    if (remoto != null) return decodificarCsv(await remoto.readAsBytes());
+    final dados = await rootBundle.load(assetPath);
+    return decodificarCsv(dados.buffer.asUint8List());
+  }
+
+  Future<List<List<dynamic>>> ler(String caminho) async {
+    try {
+      final rawData = await _conteudo(caminho);
+      final dados = Csv().decode(rawData);
+      return dados.isEmpty ? [] : dados.skip(1).toList();
+    } catch (e) {
+      print('Erro ao ler CSV: $e');
+      return [];
+    }
+  }
+
+  // Valores distintos e ordenados de [alvo], nas linhas que casam com
+  // [filtros].
+  Future<List<String>> valoresDistintos(
+    String caminho,
+    int alvo,
+    Map<int, String> filtros,
+  ) async {
+    final dados = await ler(caminho);
+    final valores = dados
+        .where((linha) =>
+            linha.length > alvo &&
+            filtros.entries.every((f) =>
+                linha.length > f.key &&
+                linha[f.key].toString().trim() == f.value.trim()))
+        .map((linha) => linha[alvo].toString().trim())
+        .where((v) => v.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    return valores;
   }
 }
-
-// Valores distintos e ordenados de [alvo], nas linhas que casam com [filtros].
-Future<List<String>> _valoresDistintos(
-  String caminho,
-  int alvo,
-  Map<int, String> filtros,
-) async {
-  final dados = await lerDadosCsv(caminho);
-  final valores = dados
-      .where((linha) =>
-          linha.length > alvo &&
-          filtros.entries.every((f) =>
-              linha.length > f.key &&
-              linha[f.key].toString().trim() == f.value.trim()))
-      .map((linha) => linha[alvo].toString().trim())
-      .where((v) => v.isNotEmpty)
-      .toSet()
-      .toList()
-    ..sort();
-  return valores;
-}
-
-Future<List<String>> carregarColuna(int indice) =>
-    _valoresDistintos(caminhoCSVdados, indice, const {});
-
-Future<List<String>> carregarKmEst(
-    int indice, int indice2, String servNot) async {
-  final dados = await lerDadosCsv(caminhoCSVkm);
-  final valores = dados
-      .where((linha) =>
-          linha.length > indice && linha[indice2].toString() == servNot)
-      .map((linha) => linha[indice].toString())
-      .toSet()
-      .toList();
-  return valores;
-}
-
-Future<List<String>> carregarTrechos() => carregarColuna(colTrecho);
-
-// Atividades disponíveis no trecho.
-Future<List<String>> carregarAtividades(String trecho) =>
-    _valoresDistintos(caminhoCSVdados, colAtividade, {colTrecho: trecho});
-
-// Serviços notáveis da atividade dentro do trecho.
-Future<List<String>> carregarServicosNotaveis(
-        String trecho, String atividade) =>
-    _valoresDistintos(caminhoCSVdados, colServicoNotavel, {
-      colTrecho: trecho,
-      colAtividade: atividade,
-    });
-
-// Passos do serviço, filtrados também pela atividade (o serviço se repete).
-Future<List<String>> carregarPassosDoServico(
-  String trecho,
-  String atividade,
-  String servicoNotavel,
-) =>
-    _valoresDistintos(caminhoCSVdados, colPasso, {
-      colTrecho: trecho,
-      colAtividade: atividade,
-      colServicoNotavel: servicoNotavel,
-    });

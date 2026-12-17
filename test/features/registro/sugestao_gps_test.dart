@@ -1,5 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:namer_app/core/dados_remotos.dart';
+import 'package:namer_app/core/localizacao_service.dart';
+import 'package:namer_app/core/obra/config_da_obra.dart';
+import 'package:namer_app/core/obra/obra_atual.dart';
 import 'package:namer_app/core/utils/utm.dart';
+import 'package:namer_app/features/registro/data/datasources/csv_dados_datasource.dart';
+import 'package:namer_app/features/registro/data/datasources/estaqueamento_service.dart';
 import 'package:namer_app/features/registro/data/datasources/sugestao_gps_service.dart';
 import 'package:namer_app/features/registro/domain/entities/sugestao_gps.dart';
 import 'package:namer_app/features/registro/domain/regras/vias_estaqueamento.dart';
@@ -64,9 +70,16 @@ void main() {
   test('sugere estaca com rótulo e KM do KMxEst a partir dos CSVs reais',
       () async {
     // Coordenada UTM da estaca 60 (D2) do assets/estacas_coords.csv.
-    final posicao = utmParaLatLng(352610.3231, 7793072.8977);
-    final resultado =
-        await SugestaoGpsService.instancia.sugerirParaPosicao(posicao);
+    final posicao =
+        utmParaLatLng(352610.3231, 7793072.8977, zona: configPadrao.zonaUtm);
+    final obra = ObraAtual();
+    final planilhas = PlanilhasDaObra(DadosRemotos());
+    final resultado = await SugestaoGpsService(
+            EstaqueamentoService(obra, planilhas),
+            LocalizacaoService(),
+            obra,
+            planilhas)
+        .sugerirParaPosicao(posicao);
 
     expect(resultado.erro, isNull);
     final s = resultado.sugestao!;

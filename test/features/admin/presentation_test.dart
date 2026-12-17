@@ -5,6 +5,7 @@ import 'package:namer_app/features/admin/presentation/pages/registros_dos_usuari
 import 'package:namer_app/features/admin/presentation/viewmodels/registros_dos_usuarios_view_model.dart';
 import 'package:namer_app/features/registro/domain/entities/campos_do_registro.dart';
 
+import '../../support/com_provedores.dart';
 import 'fakes.dart';
 
 final _hoje = DateTime(2026, 10, 15);
@@ -112,8 +113,9 @@ void main() {
 
   testWidgets('tela: agrupa por usuário e a busca filtra', (tester) async {
     await tester.pumpWidget(MaterialApp(
-      home:
-          Scaffold(body: RegistrosDosUsuariosPage(viewModel: _vm(repositorio))),
+      home: Scaffold(
+          body: comViewModel(
+              _vm(repositorio)..carregar(), const RegistrosDosUsuariosView())),
     ));
     await tester.pumpAndSettle();
     expect(find.text('3 registros de 2 usuários'), findsOneWidget);

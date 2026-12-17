@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_map/flutter_map.dart' show LatLngBounds;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../mapa/data/datasources/mapa_estatico.dart';
-import '../mapa/data/datasources/navegacao_estacas_service.dart';
-import '../mapa/data/datasources/mapas_do_projeto.dart' show pecasDoProjetoEm;
+import '../mapa/domain/entities/estaca_navegavel.dart';
 import '../registro/domain/regras/vias_estaqueamento.dart' show chaveDoTrecho;
 import '../supervisor/domain/regras/avanco.dart';
 import 'texto_pdf.dart';
@@ -39,60 +39,70 @@ class MapaNoPdf {
 // Imagem do mapa com as [atividades] pintadas sobre as estacas, nas mesmas
 // cores do mapa de avanço. Null quando nenhuma tem estaca com coordenada (ou
 // algo falha: o relatório sai sem o mapa).
-Future<MapaNoPdf?> montarMapaDasAtividades(List<AtividadeNoMapa> atividades) async {
-  if (atividades.isEmpty) return null;
-  try {
-    final estacas =
-        agruparEstacasPorTrecho(await NavegacaoEstacasService.instancia.todas());
-    final servicos = servicosPorFrequencia(atividades.map((a) => a.servico));
-    final tracos = <TracoNoMapa>[];
-    final desenhados = <String>{};
-    final trechos = <String>{};
-    final rotulos = <String, RotuloNoMapa>{};
+class MapaDoRelatorio {
+  const MapaDoRelatorio({
+    required this.estacasDoProjeto,
+    required this.pecasDoProjeto,
+  });
 
-    for (final a in atividades) {
-      final cobertas =
-          estacasDoIntervalo(a.trecho, a.estacaInicial, a.estacaFinal, estacas);
-      if (cobertas.isEmpty) continue;
-      tracos.add(TracoNoMapa(
-          [for (final e in cobertas) e.ponto], corDoServico(a.servico, servicos)));
-      desenhados.add(a.servico);
-      final trecho = chaveDoTrecho(a.trecho);
-      trechos.add(trecho);
-      // Um "KM 225" por KM, para quem lê o papel se localizar.
-      final inicio = cobertas.first;
-      if (inicio.km.isEmpty) continue;
-      rotulos.putIfAbsent(
-          '$trecho|${inicio.km}', () => RotuloNoMapa(inicio.ponto, 'KM ${inicio.km}'));
+  final Future<List<EstacaNavegavel>> Function() estacasDoProjeto;
+  final List<PecaDoProjeto> Function(LatLngBounds area) pecasDoProjeto;
+
+  Future<MapaNoPdf?> montar(List<AtividadeNoMapa> atividades) async {
+    if (atividades.isEmpty) return null;
+    try {
+      final estacas =
+          agruparEstacasPorTrecho(await estacasDoProjeto());
+      final servicos = servicosPorFrequencia(atividades.map((a) => a.servico));
+      final tracos = <TracoNoMapa>[];
+      final desenhados = <String>{};
+      final trechos = <String>{};
+      final rotulos = <String, RotuloNoMapa>{};
+
+      for (final a in atividades) {
+        final cobertas =
+            estacasDoIntervalo(a.trecho, a.estacaInicial, a.estacaFinal, estacas);
+        if (cobertas.isEmpty) continue;
+        tracos.add(TracoNoMapa(
+            [for (final e in cobertas) e.ponto], corDoServico(a.servico, servicos)));
+        desenhados.add(a.servico);
+        final trecho = chaveDoTrecho(a.trecho);
+        trechos.add(trecho);
+        // Um "KM 225" por KM, para quem lê o papel se localizar.
+        final inicio = cobertas.first;
+        if (inicio.km.isEmpty) continue;
+        rotulos.putIfAbsent(
+            '$trecho|${inicio.km}', () => RotuloNoMapa(inicio.ponto, 'KM ${inicio.km}'));
+      }
+      if (tracos.isEmpty) return null;
+
+      const largura = 1200;
+      const altura = 700;
+      final mapa = await gerarMapaEstatico(
+        tracos: tracos,
+        // Eixo das pistas com atividade, de referência.
+        eixos: eixosPorPista(estacas, trechos: trechos),
+        rotulos: rotulos.values.toList(),
+        // A ortofoto e o desenho do projeto, os mesmos da aba Mapa.
+        pecasDoProjeto: pecasDoProjeto,
+        largura: largura,
+        altura: altura,
+      );
+      if (mapa == null) return null;
+      return MapaNoPdf(
+        imagem: mapa.imagem,
+        largura: largura,
+        altura: altura,
+        comSatelite: mapa.comSatelite,
+        legenda: [
+          for (final s in servicos)
+            if (desenhados.contains(s)) (servico: s, cor: corDoServico(s, servicos)),
+        ],
+      );
+    } catch (e) {
+      debugPrint('Mapa do relatório falhou (sai sem o mapa): $e');
+      return null;
     }
-    if (tracos.isEmpty) return null;
-
-    const largura = 1200;
-    const altura = 700;
-    final mapa = await gerarMapaEstatico(
-      tracos: tracos,
-      // Eixo das pistas com atividade, de referência.
-      eixos: eixosPorPista(estacas, trechos: trechos),
-      rotulos: rotulos.values.toList(),
-      // A ortofoto e o desenho do projeto, os mesmos da aba Mapa.
-      pecasDoProjeto: pecasDoProjetoEm,
-      largura: largura,
-      altura: altura,
-    );
-    if (mapa == null) return null;
-    return MapaNoPdf(
-      imagem: mapa.imagem,
-      largura: largura,
-      altura: altura,
-      comSatelite: mapa.comSatelite,
-      legenda: [
-        for (final s in servicos)
-          if (desenhados.contains(s)) (servico: s, cor: corDoServico(s, servicos)),
-      ],
-    );
-  } catch (e) {
-    debugPrint('Mapa do relatório falhou (sai sem o mapa): $e');
-    return null;
   }
 }
 

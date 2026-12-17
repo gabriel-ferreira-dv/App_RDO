@@ -8,15 +8,16 @@ import '../../../../core/utils/utm.dart';
 // plano UTM da obra.
 class Medicao {
   final List<LatLng> pontos;
+  final ZonaUtm zona;
 
-  const Medicao(this.pontos);
+  const Medicao(this.pontos, this.zona);
 
   bool get vazia => pontos.isEmpty;
   bool get temLinha => pontos.length >= 2;
   bool get temArea => pontos.length >= 3;
 
-  double get distanciaMetros => distanciaEmMetros(pontos);
-  double get areaM2 => areaEmM2(pontos);
+  double get distanciaMetros => distanciaEmMetros(pontos, zona);
+  double get areaM2 => areaEmM2(pontos, zona);
 
   String get textoDistancia =>
       vazia ? 'Toque no mapa para marcar pontos' : 'Distância: '
@@ -25,9 +26,9 @@ class Medicao {
 }
 
 // Soma dos trechos entre pontos seguidos.
-double distanciaEmMetros(List<LatLng> pontos) {
+double distanciaEmMetros(List<LatLng> pontos, ZonaUtm zona) {
   if (pontos.length < 2) return 0;
-  final utm = pontos.map(latLngParaUtm).toList();
+  final utm = [for (final p in pontos) latLngParaUtm(p, zona: zona)];
   var total = 0.0;
   for (var i = 0; i < utm.length - 1; i++) {
     final dx = utm[i + 1].x - utm[i].x;
@@ -38,9 +39,9 @@ double distanciaEmMetros(List<LatLng> pontos) {
 }
 
 // Área do polígono fechado (fórmula do laço).
-double areaEmM2(List<LatLng> pontos) {
+double areaEmM2(List<LatLng> pontos, ZonaUtm zona) {
   if (pontos.length < 3) return 0;
-  final utm = pontos.map(latLngParaUtm).toList();
+  final utm = [for (final p in pontos) latLngParaUtm(p, zona: zona)];
   var soma = 0.0;
   for (var i = 0; i < utm.length; i++) {
     final p1 = utm[i];

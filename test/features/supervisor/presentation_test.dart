@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:namer_app/core/obra/dia_de_trabalho.dart';
-import 'package:namer_app/features/auth/models/usuario.dart';
 import 'package:namer_app/features/mapa/domain/entities/estaca_navegavel.dart';
 import 'package:namer_app/features/relatorio/domain/entities/funcao_equipe.dart';
 import 'package:namer_app/features/supervisor/domain/entities/encarregado_da_equipe.dart';
@@ -19,6 +18,7 @@ import 'package:namer_app/features/supervisor/presentation/viewmodels/mapa_avanc
 import 'package:namer_app/features/supervisor/presentation/viewmodels/montar_equipe_view_model.dart';
 import 'package:namer_app/features/supervisor/presentation/viewmodels/supervisor_view_model.dart';
 
+import '../../support/com_provedores.dart';
 import 'fakes.dart';
 
 // O que o gerador de PDF recebeu (o PDF de verdade tem teste próprio).
@@ -412,18 +412,12 @@ void main() {
   });
 
   group('Tela do supervisor', () {
-    final usuario = Usuario(
-        id: 1,
-        nome: 'Carla',
-        email: 'carla@cbm.com',
-        senhaHash: '',
-        matricula: '9001',
-        criadoEm: '');
-
     testWidgets('equipe vazia explica o que fazer', (tester) async {
       equipe.equipes = {};
       await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: SupervisorPage(usuario: usuario, viewModel: supervisor())),
+        home: Scaffold(
+            body:
+                comViewModel(supervisor()..carregar(), const SupervisorView())),
       ));
       await tester.pumpAndSettle();
       expect(find.textContaining('Sua equipe ainda está vazia'), findsOneWidget);
@@ -433,7 +427,9 @@ void main() {
     testWidgets('com equipe: um cartão por encarregado e o botão do relatório',
         (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: SupervisorPage(usuario: usuario, viewModel: supervisor())),
+        home: Scaffold(
+            body:
+                comViewModel(supervisor()..carregar(), const SupervisorView())),
       ));
       await tester.pumpAndSettle();
       expect(find.text('Ana Lima'), findsOneWidget);

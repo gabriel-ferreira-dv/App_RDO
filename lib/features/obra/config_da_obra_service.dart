@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/obra/config_da_obra.dart';
+import '../../core/obra/obra_atual.dart';
 import '../mapa/data/datasources/navegacao_estacas_service.dart';
 import '../registro/data/datasources/estaqueamento_service.dart';
 import '../registro/data/datasources/sugestao_gps_service.dart';
@@ -15,10 +16,23 @@ import '../../core/obra/filial_do_usuario.dart';
 // aparelho, porque o app funciona sem sinal. Config vazia, ou servidor ainda
 // sem filiais, vale a obra atual.
 class ConfigDaObraService {
-  ConfigDaObraService(this._filial);
+  ConfigDaObraService(
+    this._filial,
+    this._obra, {
+    required EstaqueamentoService estacas,
+    required SugestaoGpsService sugestaoGps,
+    required NavegacaoEstacasService navegacao,
+  })  : _estacas = estacas,
+        _sugestaoGps = sugestaoGps,
+        _navegacao = navegacao;
 
-  // A filial que esta classe grava; os outros serviços leem a mesma.
+  final EstaqueamentoService _estacas;
+  final SugestaoGpsService _sugestaoGps;
+  final NavegacaoEstacasService _navegacao;
+
+  // A filial e a obra que esta classe grava; os outros serviços leem as mesmas.
   final FilialDoUsuario _filial;
+  final ObraAtual _obra;
 
   static const String tabela = 'filiais';
   static const String _chavePrefs = 'config_da_obra';
@@ -83,14 +97,14 @@ class ConfigDaObraService {
   }
 
   void _aplicar(ConfigDaObra config) {
-    if (jsonEncode(config.paraJson()) == jsonEncode(obraAtual.paraJson())) {
+    if (jsonEncode(config.paraJson()) == jsonEncode(_obra.config.paraJson())) {
       return;
     }
-    definirObraAtual(config);
+    _obra.definir(config);
     // Listas que dependem da obra (vias, fuso das coordenadas).
-    EstaqueamentoService.instancia.limparCache();
-    SugestaoGpsService.instancia.limparCache();
-    NavegacaoEstacasService.instancia.limparCache();
+    _estacas.limparCache();
+    _sugestaoGps.limparCache();
+    _navegacao.limparCache();
   }
 }
 

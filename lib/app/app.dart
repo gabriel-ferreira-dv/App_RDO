@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/theme/modo_do_tema.dart';
@@ -23,39 +24,36 @@ class _MyAppState extends State<MyApp> {
   late Usuario? _usuarioLogado = widget.usuarioInicial;
 
   void _sair() {
-    AuthService.instancia.logout();
+    context.read<AuthService>().logout();
     setState(() => _usuarioLogado = null);
   }
 
   @override
   Widget build(BuildContext context) {
     // O botão do tema (barra do topo) troca o modo; o app inteiro redesenha.
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: ModoDoTema.instancia.modo,
-      builder: (context, modo, _) => MaterialApp(
-        title: 'RDO cbm',
-        theme: buildAppTheme(Brightness.light),
-        darkTheme: buildAppTheme(Brightness.dark),
-        themeMode: modo,
-        home: _usuarioLogado == null
-            ? LoginPage(
-                aoLogar: (usuario) => setState(() => _usuarioLogado = usuario))
-            // Senha provisória: a troca vem antes da Home (só com internet).
-            : ValueListenableBuilder<bool>(
-                valueListenable: AuthService.instancia.trocaDeSenhaPendente,
-                builder: (context, trocar, _) => trocar
-                    ? TrocaDeSenhaPage(
-                        nome: _usuarioLogado!.nome,
-                        aoSair: _sair,
-                      )
-                    : HomePage(
-                        cameras: widget.cameras,
-                        usuario: AuthService.instancia.usuarioLogado ??
-                            _usuarioLogado!,
-                        aoSair: _sair,
-                      ),
-              ),
-      ),
+    final modo = context.watch<ModoDoTema>().modo;
+    final auth = context.read<AuthService>();
+    final trocarSenha =
+        context.select<AuthService, bool>((a) => a.trocaDeSenhaPendente);
+    return MaterialApp(
+      title: 'RDO cbm',
+      theme: buildAppTheme(Brightness.light),
+      darkTheme: buildAppTheme(Brightness.dark),
+      themeMode: modo,
+      home: _usuarioLogado == null
+          ? LoginPage(
+              aoLogar: (usuario) => setState(() => _usuarioLogado = usuario))
+          // Senha provisória: a troca vem antes da Home (só com internet).
+          : trocarSenha
+              ? TrocaDeSenhaPage(
+                  nome: _usuarioLogado!.nome,
+                  aoSair: _sair,
+                )
+              : HomePage(
+                  cameras: widget.cameras,
+                  usuario: auth.usuarioLogado ?? _usuarioLogado!,
+                  aoSair: _sair,
+                ),
     );
   }
 }

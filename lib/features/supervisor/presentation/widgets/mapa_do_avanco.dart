@@ -91,7 +91,7 @@ class MapaDoAvanco extends StatelessWidget {
         camadaDeSatelite(),
         // Ortofoto e desenho do projeto, os da aba Mapa. Só de perto: de
         // longe seriam centenas de peças de uma vez.
-        ...camadasDoProjeto(zoomMinimo: 17),
+        ...camadasDoProjeto(context, zoomMinimo: 17),
         // O eixo do projeto, fino, para dar referência onde nada foi feito.
         PolylineLayer(
           polylines: [

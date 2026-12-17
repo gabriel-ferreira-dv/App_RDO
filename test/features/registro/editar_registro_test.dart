@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:namer_app/core/obra/config_da_obra.dart';
 import 'package:namer_app/features/registro/data/datasources/edicao_registro_service.dart';
 import 'package:namer_app/features/registro/domain/entities/estaca_do_projeto.dart';
 import 'package:namer_app/features/registro/domain/regras/correcao_de_registro.dart';
@@ -25,6 +26,7 @@ const _e1170 = EstacaDoProjeto(
   String descricao = ' aterro na saia ',
 }) =>
     montarCamposCorrigidos(
+      obra: configPadrao,
       trecho: trecho,
       km: km,
       via: via,

@@ -1,71 +1,35 @@
 import 'package:flutter/material.dart';
-import '../../../../core/dados_remotos.dart';
-import '../../../../core/utils/date_formatter.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../app/composicao/fabrica_de_view_models.dart';
+import '../../../../core/obra/obra_atual.dart';
 import '../../../mapa/domain/regras/mapas_da_obra.dart';
-import '../../../sincronizacao/atualizacao_app_service.dart';
 import '../../../sincronizacao/presentation/widgets/atualizacao_app_dialogo.dart';
 import '../../../sincronizacao/presentation/widgets/estado_do_envio.dart';
-import '../../avisos_service.dart';
-import '../../../../core/theme/cores_app.dart';
-import '../../../../app/dependencias.dart';
+import '../viewmodels/atualizacoes_view_model.dart';
+import '../widgets/cartao_para_baixar.dart';
+import '../widgets/historico_de_atualizacoes.dart';
 
 // Atualizações: o envio para o servidor, novidades, mapas e o histórico.
-class AtualizacoesPage extends StatefulWidget {
+class AtualizacoesPage extends StatelessWidget {
   const AtualizacoesPage({super.key});
 
   @override
-  State<AtualizacoesPage> createState() => _AtualizacoesPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().atualizacoes()..carregar(),
+      child: const AtualizacoesView(),
+    );
+  }
 }
 
-class _AtualizacoesPageState extends State<AtualizacoesPage> {
-  late Future<List<Aviso>> _avisosFuture;
-  List<String> _mapasDisponiveis = [];
-  AtualizacaoDisponivel? _atualizacaoApp;
-  // Mostrada no rodapé, para o suporte.
-  String? _versaoInstalada;
-  bool _buscando = false;
-  String? _status;
+class AtualizacoesView extends StatelessWidget {
+  const AtualizacoesView({super.key});
 
-  @override
-  void initState() {
-    super.initState();
-    _avisosFuture = AvisosService.instancia.listar();
-    // Busca automática ao abrir a tela — o botão fica para re-verificar.
-    _buscar();
-  }
-
-  Future<void> _buscar() async {
-    setState(() {
-      _buscando = true;
-      _status = null;
-    });
-    final resultado =
-        await Dependencias.atualizacaoDados.verificarEAtualizarCsvs();
-    final atualizacaoApp = await Dependencias.atualizacaoApp.verificar();
-    final versaoInstalada =
-        await Dependencias.atualizacaoApp.versaoInstalada();
-    if (!mounted) return;
-    setState(() {
-      _buscando = false;
-      _mapasDisponiveis = List.of(resultado.overlaysNovos);
-      _atualizacaoApp = atualizacaoApp;
-      _versaoInstalada = versaoInstalada;
-      if (resultado.erro != null) {
-        _status = resultado.erro;
-      } else if (resultado.csvsAtualizados.isNotEmpty) {
-        _status =
-            'Dados atualizados: ${resultado.csvsAtualizados.join(', ')}';
-      } else if (resultado.overlaysNovos.isEmpty && atualizacaoApp == null) {
-        _status = 'Tudo atualizado — nada novo no servidor';
-      } else {
-        _status = 'Há atualização disponível para baixar';
-      }
-      _avisosFuture = AvisosService.instancia.listar();
-    });
-  }
-
-  Future<void> _baixarMapa(String nome) async {
-    final rotulo = rotuloDoMapa(nome);
+  Future<void> _baixarMapa(BuildContext context, String nome) async {
+    final vm = context.read<AtualizacoesViewModel>();
+    final rotulo = context.read<ObraAtual>().config.rotuloDoMapa(nome);
     final progresso = ValueNotifier<double>(0);
     // Diálogo de progresso não-fechável enquanto baixa/instala.
     showDialog<void>(
@@ -89,14 +53,9 @@ class _AtualizacoesPageState extends State<AtualizacoesPage> {
       ),
     );
 
-    final erro = await Dependencias.atualizacaoDados
-        .baixarOverlay(nome: nome, aoProgredir: (p) => progresso.value = p);
-    if (!mounted) return;
+    final erro = await vm.baixarMapa(nome, (p) => progresso.value = p);
+    if (!context.mounted) return;
     Navigator.of(context, rootNavigator: true).pop();
-    setState(() {
-      if (erro == null) _mapasDisponiveis.remove(nome);
-      _avisosFuture = AvisosService.instancia.listar();
-    });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(
         erro ?? '$rotulo atualizado! Feche e abra o app para aplicar.',
@@ -104,15 +63,13 @@ class _AtualizacoesPageState extends State<AtualizacoesPage> {
     ));
   }
 
-  IconData _iconePara(Aviso aviso) =>
-      aviso.titulo.toLowerCase().contains('mapa')
-          ? Icons.map_outlined
-          : Icons.table_chart_outlined;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cores = CoresDaObra.de(context);
+    final obra = context.watch<ObraAtual>().config;
+    final vm = context.watch<AtualizacoesViewModel>();
+    final atualizacaoApp = vm.atualizacaoApp;
+    final versaoInstalada = vm.versaoInstalada;
     return Scaffold(
       appBar: AppBar(title: const Text('Atualizações')),
       body: ListView(
@@ -126,15 +83,16 @@ class _AtualizacoesPageState extends State<AtualizacoesPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      _status ?? 'Verifique se há mapas e dados novos no servidor',
+                      vm.status ??
+                          'Verifique se há mapas e dados novos no servidor',
                       style: theme.textTheme.bodyMedium
                           ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                   ),
                   const SizedBox(width: 12),
                   FilledButton.tonalIcon(
-                    onPressed: _buscando ? null : _buscar,
-                    icon: _buscando
+                    onPressed: vm.buscando ? null : vm.buscar,
+                    icon: vm.buscando
                         ? const SizedBox(
                             width: 16,
                             height: 16,
@@ -152,87 +110,30 @@ class _AtualizacoesPageState extends State<AtualizacoesPage> {
           const EstadoDoEnvioCard(),
 
           // ── Versão nova do app ────────────────────────────────────────────
-          if (_atualizacaoApp != null)
-            Card(
-              color: theme.colorScheme.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    Icon(Icons.system_update,
-                        color: theme.colorScheme.onPrimaryContainer),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Nova versão do app: '
-                            '${_atualizacaoApp!.versao.rotulo}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.onPrimaryContainer,
-                            ),
-                          ),
-                          if (_versaoInstalada != null)
-                            Text(
-                              'Instalada: $_versaoInstalada',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onPrimaryContainer),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () =>
-                          oferecerAtualizacaoDoApp(context, _atualizacaoApp!),
-                      child: const Text('Atualizar'),
-                    ),
-                  ],
-                ),
+          if (atualizacaoApp != null)
+            CartaoParaBaixar(
+              icone: Icons.system_update,
+              titulo: 'Nova versão do app: ${atualizacaoApp.versao.rotulo}',
+              detalhe: versaoInstalada == null
+                  ? null
+                  : 'Instalada: $versaoInstalada',
+              acao: 'Atualizar',
+              aoTocar: () => oferecerAtualizacaoDoApp(
+                context,
+                atualizacaoApp,
+                baixar: vm.baixarVersao,
               ),
             ),
 
           // ── Mapas disponíveis para baixar ─────────────────────────────────
-          for (final nome in _mapasDisponiveis)
-            Card(
-              color: theme.colorScheme.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    Icon(Icons.map_outlined,
-                        color: theme.colorScheme.onPrimaryContainer),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${rotuloDoMapa(nome)} — '
-                            '${mapaBaixado(nome) ? 'nova versão' : 'ainda não baixado'}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.onPrimaryContainer,
-                            ),
-                          ),
-                          Text(
-                            'Download grande use Wi-Fi',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onPrimaryContainer),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () => _baixarMapa(nome),
-                      child: const Text('Baixar'),
-                    ),
-                  ],
-                ),
-              ),
+          for (final nome in vm.mapasDisponiveis)
+            CartaoParaBaixar(
+              icone: Icons.map_outlined,
+              titulo: '${obra.rotuloDoMapa(nome)} — '
+                  '${vm.mapaBaixado(nome) ? 'nova versão' : 'ainda não baixado'}',
+              detalhe: 'Download grande use Wi-Fi',
+              acao: 'Baixar',
+              aoTocar: () => _baixarMapa(context, nome),
             ),
 
           // ── Histórico ─────────────────────────────────────────────────────
@@ -244,77 +145,15 @@ class _AtualizacoesPageState extends State<AtualizacoesPage> {
                   ?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
-          FutureBuilder<List<Aviso>>(
-            future: _avisosFuture,
-            builder: (context, snapshot) {
-              final avisos = snapshot.data ?? [];
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              if (avisos.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      'Nenhuma atualização recebida ainda',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                );
-              }
-              return Column(
-                children: [
-                  for (final aviso in avisos)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        leading: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: cores.destaque.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            _iconePara(aviso),
-                            color: cores.naDestaque,
-                          ),
-                        ),
-                        title: Text(
-                          aviso.titulo,
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(aviso.corpo),
-                            const SizedBox(height: 2),
-                            Text(
-                              formatarDataHora(aviso.criadoEm),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          if (_versaoInstalada != null)
+          HistoricoDeAtualizacoes(avisos: vm.avisos),
+          if (versaoInstalada != null)
             Padding(
               padding: const EdgeInsets.all(12),
               child: Center(
                 child: Text(
-                  'Versão do app: $_versaoInstalada',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant),
+                  'Versão do app: $versaoInstalada',
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
               ),
             ),

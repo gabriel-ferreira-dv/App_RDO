@@ -9,11 +9,15 @@ import 'package:image/image.dart' as img;
 
 import '../../../../core/localizacao_service.dart';
 import '../../../../core/extensions/data_hora_extensions.dart';
+import 'texto_do_carimbo.dart';
+
+export 'texto_do_carimbo.dart'
+    show CarimboIndisponivel, MedidasDoCarimbo, fracaoDoTextoNaFoto;
 
 
 
 // Posição do carimbo: a mesma filtrada do mapa (ver LocalizacaoService).
-Future<PosicaoGps> pegarLocalizacao() async {
+Future<PosicaoGps> pegarLocalizacao(LocalizacaoService localizacao) async {
   bool ativo = await Geolocator.isLocationServiceEnabled();
   if (!ativo) throw Exception('Serviço de localização desativado');
 
@@ -23,7 +27,7 @@ Future<PosicaoGps> pegarLocalizacao() async {
     if (permissao == LocationPermission.denied) throw Exception('Permissão negada');
   }
 
-  final posicao = await LocalizacaoService.instancia.posicaoConfiavel();
+  final posicao = await localizacao.posicaoConfiavel();
   if (posicao == null) throw Exception('Não foi possível obter a localização');
   return posicao;
 }
@@ -71,19 +75,14 @@ String dataHoraDoCarimbo(DateTime momento) {
 class EditarParams {
   final String imagePath;
   final Uint8List logoBytes;
-  final Uint8List fontBytes;
-  final double lat;
-  final double lon;
-  final String trecho;
-  final String kmtrecho;
-  final String estacaInicial;
-  final String estacaFinal;
-  final String via;
-  final String descricao;
-  final String servNotavel;
-  final String servNotavelDetalhe;
-  final String dataHora;
-  final int fontSize;
+
+  // Texto pronto (ver texto_do_carimbo.dart), colado no canto inferior
+  // direito: [textoFolga] é a sobra em volta das letras.
+  final TransferableTypedData texto;
+  final int textoLargura;
+  final int textoAltura;
+  final int textoFolga;
+
   final Uint8List? minimapBytes;
 
   final TransferableTypedData? fotoRaw;
@@ -93,126 +92,29 @@ class EditarParams {
   // Onde gravar a foto carimbada; null = por cima de [imagePath].
   final String? destino;
 
-  EditarParams(this.imagePath, this.logoBytes, this.fontBytes, this.lat, this.lon,
-      this.trecho, this.kmtrecho, this.estacaInicial, this.estacaFinal, this.via,
-      this.descricao, this.servNotavel, this.servNotavelDetalhe, this.dataHora, this.fontSize,
-      {this.minimapBytes, this.fotoRaw, this.fotoW, this.fotoH, this.destino});
+  EditarParams(
+    this.imagePath,
+    this.logoBytes, {
+    required this.texto,
+    required this.textoLargura,
+    required this.textoAltura,
+    required this.textoFolga,
+    this.minimapBytes,
+    this.fotoRaw,
+    this.fotoW,
+    this.fotoH,
+    this.destino,
+  });
 }
 
 
 img.Image? _logoCache;
-final Map<int, img.BitmapFont> _fontCache = {};
 
 final Map<int, img.Image> _logoResizedCache = {};
-
-
-void _desenharTextoComContorno(img.Image dst, String texto, {
-  required img.BitmapFont font,
-  required int x,
-  required int y,
-  bool rightJustify = false,
-  bool wrap = false,
-}) {
-  final preto = img.ColorRgb8(0, 0, 0);
-  final branco = img.ColorRgb8(255, 255, 255);
-
-  // Contorno e negrito crescem com a fonte: a 24 px é 1 px; nas fontes
-  // grandes (fotos em 1080p) o traço continua com o mesmo peso na foto.
-  final traco = max(1, (font.size / 24).round());
-
-  // Contorno preto, mais largo que o preenchimento branco.
-  for (var dx = -traco; dx <= traco; dx++) {
-    for (var dy = -traco; dy <= traco; dy++) {
-      if ((dx == 0 && dy == 0) || dx.abs() + dy.abs() > traco) continue;
-      img.drawString(dst, texto, font: font, x: x + dx, y: y + dy,
-          color: preto, rightJustify: rightJustify, wrap: wrap);
-    }
-  }
-
-  // Negrito falso: a fonte bitmap não tem bold, então desenha deslocado.
-  for (var dx = 0; dx <= traco; dx++) {
-    img.drawString(dst, texto, font: font, x: x + dx, y: y,
-        color: branco, rightJustify: rightJustify, wrap: wrap);
-  }
-}
-
-
-int _larguraTexto(img.BitmapFont font, String texto) {
-  var largura = 0;
-  for (final ch in texto.split('')) {
-    largura += font.characterXAdvance(ch);
-  }
-  return largura;
-}
-
-// Quebra [texto] em linhas de até [larguraMax] pixels (o wrap do drawString
-// só respeita a borda da imagem). Palavra longa demais é cortada.
-List<String> _quebrarEmLinhas(img.BitmapFont font, String texto, int larguraMax) {
-  final linhas = <String>[];
-  var atual = '';
-
-  void fechar() {
-    if (atual.isNotEmpty) {
-      linhas.add(atual);
-      atual = '';
-    }
-  }
-
-  for (final palavra in texto.split(RegExp(r'\s+')).where((p) => p.isNotEmpty)) {
-    final candidata = atual.isEmpty ? palavra : '$atual $palavra';
-    if (_larguraTexto(font, candidata) <= larguraMax) {
-      atual = candidata;
-      continue;
-    }
-    fechar();
-
-    if (_larguraTexto(font, palavra) <= larguraMax) {
-      atual = palavra;
-      continue;
-    }
-    // Palavra sozinha não cabe: quebra caractere a caractere.
-    for (final ch in palavra.split('')) {
-      if (atual.isNotEmpty && _larguraTexto(font, atual + ch) > larguraMax) {
-        fechar();
-      }
-      atual += ch;
-    }
-  }
-  fechar();
-  return linhas;
-}
-
-// Expostos só para os testes de quebra de linha do carimbo.
-@visibleForTesting
-int larguraTextoParaTeste(img.BitmapFont font, String texto) =>
-    _larguraTexto(font, texto);
 
 // Carimbo completo fora do isolate, para teste.
 @visibleForTesting
 void editarImagemParaTeste(EditarParams params) => _editarImagem(params);
-
-@visibleForTesting
-List<String> quebrarEmLinhasParaTeste(
-        img.BitmapFont font, String texto, int larguraMax) =>
-    _quebrarEmLinhas(font, texto, larguraMax);
-
-class _Bbox {
-  final int left, top, right, bottom;
-  _Bbox(this.left, this.top, this.right, this.bottom);
-}
-
-_Bbox? _bboxAlfaTocado(img.Image image) {
-  var left = image.width, top = image.height, right = -1, bottom = -1;
-  for (final px in image) {
-    if (px.a != 0) {
-      if (px.x < left) left = px.x;
-      if (px.x > right) right = px.x;
-      if (px.y < top) top = px.y;
-      if (px.y > bottom) bottom = px.y;
-    }
-  }
-  return right < 0 ? null : _Bbox(left, top, right, bottom);
-}
 
 void _editarImagem(EditarParams p) {
   final sw = Stopwatch()..start();
@@ -240,8 +142,9 @@ void _editarImagem(EditarParams p) {
 
   final W = foto.width;
   final H = foto.height;
-  final menor = min(W, H);
-  final margemFull = (menor * 0.015).round();
+  final medidas =
+      MedidasDoCarimbo.da(W, H, comMinimapa: p.minimapBytes != null);
+  final margem = medidas.margem;
   final branco = img.ColorRgb8(255, 255, 255);
 
 
@@ -249,108 +152,35 @@ void _editarImagem(EditarParams p) {
   final logoOrig = _logoCache ??= img.decodeImage(p.logoBytes)!;
   final logoFull = _logoResizedCache[logoLargFull] ??= img.copyResize(logoOrig,
       width: logoLargFull, interpolation: img.Interpolation.average);
-  img.compositeImage(foto, logoFull, dstX: margemFull, dstY: margemFull);
+  img.compositeImage(foto, logoFull, dstX: margem, dstY: margem);
   debugPrint('[timing] isolate: logo = ${sw.elapsedMilliseconds}ms');
   sw.reset();
 
-  final workScale  = (p.fontSize / (menor * fracaoDoTextoNaFoto)).clamp(0.01, 1.0);
-  final workW      = (W * workScale).round().clamp(1, W);
-  final workH      = (H * workScale).round().clamp(1, H);
-  final workMenor  = min(workW, workH);
-
-  final overlay = img.Image(width: workW, height: workH, numChannels: 4);
-  img.fill(overlay, color: img.ColorRgba8(255, 255, 255, 0));
-
-  final margem  = (workMenor * 0.015).round();
-  final lineH   = (p.fontSize * 1.3).round();
-
-  // Calculado aqui porque o texto precisa saber onde o minimapa termina.
-  final mapaSize     = (menor * 0.36).round();
-  final bordaPreta   = (mapaSize * 0.01).round().clamp(1, 6);
-  final bordaBranca  = (mapaSize * 0.015).round().clamp(2, 10);
-  final frameSizeFull = mapaSize + (bordaPreta + bordaBranca) * 2;
-
-  final font = _fontCache[p.fontSize] ??= img.readFontZip(p.fontBytes);
-  debugPrint('[timing] isolate: readFontZip = ${sw.elapsedMilliseconds}ms');
-  sw.reset();
-
-  // Textos no canto inferior direito, de baixo para cima.
-  final xDir = workW - margem;
-
-  // Largura do texto: a menor entre a distância de xDir até o meio da foto e
-  // até a borda do minimapa.
-  final minimapaDireitaWork = p.minimapBytes == null
-      ? 0
-      : ((margemFull + frameSizeFull) * workScale).round();
-  final larguraMax = min(
-    xDir - (workW / 2).round(),
-    xDir - minimapaDireitaWork - margem,
-  ).clamp(font.size * 4, workW);
-
-  // Item longo quebra em várias linhas.
-  final blocos = blocosDoCarimbo(
-    trecho: p.trecho,
-    kmtrecho: p.kmtrecho,
-    via: p.via,
-    estacaInicial: p.estacaInicial,
-    estacaFinal: p.estacaFinal,
-    servNotavel: p.servNotavel,
-    servNotavelDetalhe: p.servNotavelDetalhe,
-    descricao: p.descricao,
-    dataHora: p.dataHora,
-    lat: p.lat,
-    lon: p.lon,
+  // Texto no canto inferior direito, já no tamanho da foto: só colar.
+  final texto = img.Image.fromBytes(
+    width: p.textoLargura,
+    height: p.textoAltura,
+    bytes: p.texto.materialize(),
+    numChannels: 4,
+    order: img.ChannelOrder.rgba,
   );
-  final linhas = [
-    for (final bloco in blocos) ..._quebrarEmLinhas(font, bloco, larguraMax),
-  ];
-
-  var y = workH - margem - lineH;
-  for (final linha in linhas.reversed) {
-    _desenharTextoComContorno(overlay, linha,
-        font: font, x: xDir, y: y, rightJustify: true);
-    y -= lineH;
-  }
-
-  debugPrint('[timing] isolate: drawString (${linhas.length}x) = ${sw.elapsedMilliseconds}ms');
-  sw.reset();
-
-  final bbox = _bboxAlfaTocado(overlay);
-  if (bbox != null) {
-    const pad = 2; // folga contra antialiasing na borda do bbox
-    final left   = (bbox.left   - pad).clamp(0, workW - 1);
-    final top    = (bbox.top    - pad).clamp(0, workH - 1);
-    final right  = (bbox.right  + pad).clamp(0, workW - 1);
-    final bottom = (bbox.bottom + pad).clamp(0, workH - 1);
-    final cropW  = right - left + 1;
-    final cropH  = bottom - top + 1;
-    final overlayCrop = img.copyCrop(overlay, x: left, y: top, width: cropW, height: cropH);
-
-    if (workScale < 0.99) {
-      final scaleX = W / workW;
-      final scaleY = H / workH;
-      final dstX = (left * scaleX).floor().clamp(0, W - 1);
-      final dstY = (top * scaleY).floor().clamp(0, H - 1);
-      final destW = (cropW * scaleX).ceil().clamp(1, W - dstX);
-      final destH = (cropH * scaleY).ceil().clamp(1, H - dstY);
-      final overlayFull = img.copyResize(overlayCrop, width: destW, height: destH,
-          interpolation: img.Interpolation.linear);
-      img.compositeImage(foto, overlayFull, dstX: dstX, dstY: dstY);
-    } else {
-      img.compositeImage(foto, overlayCrop, dstX: left, dstY: top);
-    }
-  }
-  debugPrint('[timing] isolate: resize+composite overlay texto = ${sw.elapsedMilliseconds}ms');
+  img.compositeImage(foto, texto,
+      dstX: max(0, W - margem - (p.textoLargura - p.textoFolga)),
+      dstY: max(0, H - margem - (p.textoAltura - p.textoFolga)));
+  debugPrint('[timing] isolate: texto = ${sw.elapsedMilliseconds}ms');
   sw.reset();
 
   // Minimapa no canto inferior esquerdo.
-  if (p.minimapBytes != null) {                                                        
+  if (p.minimapBytes != null) {
     final miniImg = img.decodePng(p.minimapBytes!);
     if (miniImg != null) {
-      final mapa = img.copyResize(miniImg, width: mapaSize, height: mapaSize,
+      final mapa = img.copyResize(miniImg,
+          width: medidas.mapa, height: medidas.mapa,
           interpolation: img.Interpolation.average);
       // Borda preta e branca: visível em fundo claro ou escuro.
-      final frameSize = frameSizeFull;
+      final bordaPreta = medidas.bordaPreta;
+      final bordaBranca = medidas.bordaBranca;
+      final frameSize = medidas.moldura;
       final frame     = img.Image(width: frameSize, height: frameSize);
       img.fill(frame, color: img.ColorRgb8(0, 0, 0));
       img.fillRect(frame,
@@ -359,7 +189,7 @@ void _editarImagem(EditarParams p) {
           color: branco);
       img.compositeImage(frame, mapa, dstX: bordaPreta + bordaBranca, dstY: bordaPreta + bordaBranca);
       img.compositeImage(foto, frame,
-          dstX: margemFull, dstY: H - margemFull - frameSize);
+          dstX: margem, dstY: H - margem - frameSize);
     }
   }
   debugPrint('[timing] isolate: minimap composite = ${sw.elapsedMilliseconds}ms');
@@ -374,10 +204,8 @@ void _editarImagem(EditarParams p) {
 class _AquecerParams {
   final int fotoWidth;
   final Uint8List logoBytes;
-  final Uint8List fontBytes;
-  final int fontSize;
 
-  _AquecerParams(this.fotoWidth, this.logoBytes, this.fontBytes, this.fontSize);
+  _AquecerParams(this.fotoWidth, this.logoBytes);
 }
 
 void _aquecerCaches(_AquecerParams p) {
@@ -385,7 +213,6 @@ void _aquecerCaches(_AquecerParams p) {
   final logoLarg = (p.fotoWidth * 0.20).round();
   _logoResizedCache[logoLarg] ??= img.copyResize(logoOrig,
       width: logoLarg, interpolation: img.Interpolation.average);
-  _fontCache[p.fontSize] ??= img.readFontZip(p.fontBytes);
 }
 
 
@@ -396,7 +223,7 @@ class _FotoWorker {
 
   _FotoWorker._(this._commandPort);
 
-  static Future<_FotoWorker> instancia() {
+  static Future<_FotoWorker> obter() {
     return _instanciaFutura ??= _criar();
   }
 
@@ -444,25 +271,19 @@ void _workerMain(SendPort mainPort) {
 
 Future<void> aquecerProcessadorFoto() async {
   await Future.wait([
-    _FotoWorker.instancia(),
+    _FotoWorker.obter(),
     _carregarLogo(),
+    _carregarFonteSemErro(),
   ]);
 }
 
-// Altura do texto do carimbo em relação ao menor lado da foto.
-const double fracaoDoTextoNaFoto = 0.040;
-
-// Tamanhos das fontes do carimbo em assets/fonts (tool/generate_font_test.dart).
-const List<int> tamanhosDaFonte = [
-  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 28, 32, 36, 40, 44,
-];
-
-// Maior fonte que não passa do tamanho do texto na foto: o carimbo é
-// desenhado quase sem ampliar e sai nítido (40 em 1080p, 28 em 720p).
-int fonteParaFoto(List<int> dims) {
-  final alvo = min(dims[0], dims[1]) * fracaoDoTextoNaFoto;
-  return tamanhosDaFonte.lastWhere((t) => t <= alvo,
-      orElse: () => tamanhosDaFonte.first);
+// A fonte que falhar aqui é carregada de novo na hora da foto.
+Future<void> _carregarFonteSemErro() async {
+  try {
+    await carregarFonteDoCarimbo();
+  } catch (e) {
+    debugPrint('Fonte do carimbo não carregou agora: $e');
+  }
 }
 
 Future<List<int>> dimensoesImagem(String path) async {
@@ -478,8 +299,19 @@ Future<List<int>> dimensoesImagem(String path) async {
   return [4000, 3000]; // Padrão seguro para fotos de alta resolução.
 }
 
+// Largura e altura da foto em pé. O cabeçalho do JPEG dá o tamanho do sensor;
+// com o celular deitado de lado o EXIF manda girar (orientação 5 a 8).
+@visibleForTesting
+List<int> dimensoesEmPe(Uint8List? jpg, List<int> dims) {
+  if (jpg == null) return dims;
+  try {
+    final orientacao = img.decodeJpgExif(jpg)?.imageIfd.orientation ?? 1;
+    if (orientacao >= 5 && orientacao <= 8) return [dims[1], dims[0]];
+  } catch (_) {}
+  return dims;
+}
+
 Uint8List? _logoBytesCache;
-final Map<int, Uint8List> _fontBytesCache = {};
 
 Future<Uint8List> _carregarLogo() async {
   if (_logoBytesCache != null) return _logoBytesCache!;
@@ -487,43 +319,27 @@ Future<Uint8List> _carregarLogo() async {
   return _logoBytesCache = data.buffer.asUint8List();
 }
 
-Future<Uint8List> _carregarFonte(int fontSize) async {
-  final cacheado = _fontBytesCache[fontSize];
-  if (cacheado != null) return cacheado;
-  final data = await rootBundle.load('assets/fonts/custom_pt_$fontSize.zip');
-  final bytes = data.buffer.asUint8List();
-  _fontBytesCache[fontSize] = bytes;
-  return bytes;
-}
-
 // Carimba a foto [imagePath]. Com [destino], a carimbada vai para outro
 // arquivo e a original fica intacta (é dela que o carimbo é refeito quando o
 // registro é editado). [momento] é a hora que sai no carimbo; sem ele, agora.
+// Lança [CarimboIndisponivel] se o texto não pôde ser desenhado.
 Future<void> processarFoto(String imagePath, double lat, double lon,
     String trecho, String kmtrecho, String estacaInicial, String estacaFinal,
     String via, String descricao, String servNotavel, String servNotavelDetalhes,
     {Uint8List? minimapBytes, List<int>? dimsConhecidas, String? destino,
     DateTime? momento}) async {
   final sw = Stopwatch()..start();
-  final dims = dimsConhecidas ?? await dimensoesImagem(imagePath);
-  final fontSize = fonteParaFoto(dims);
-  debugPrint('[timing] dimensoesImagem = ${sw.elapsedMilliseconds}ms');
-  sw.reset();
-
   final logoBytes = await _carregarLogo();
-  final fontBytes = await _carregarFonte(fontSize);
-  debugPrint('[timing] carregar assets (logo+fonte) = ${sw.elapsedMilliseconds}ms');
+  final worker = await _FotoWorker.obter();
+  debugPrint('[timing] logo e worker prontos = ${sw.elapsedMilliseconds}ms');
   sw.reset();
 
-  final worker = await _FotoWorker.instancia();
-  debugPrint('[timing] worker pronto (spawn só na 1ª foto) = ${sw.elapsedMilliseconds}ms');
-  sw.reset();
-
+  Uint8List? bytesJpg;
   TransferableTypedData? fotoRaw;
   int? fotoW;
   int? fotoH;
   try {
-    final bytesJpg = await File(imagePath).readAsBytes();
+    bytesJpg = await File(imagePath).readAsBytes();
     final codec = await ui.instantiateImageCodec(bytesJpg);
     final frame = await codec.getNextFrame();
     final dados = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
@@ -540,11 +356,38 @@ Future<void> processarFoto(String imagePath, double lat, double lon,
   debugPrint('[timing] decode nativo (Skia) = ${sw.elapsedMilliseconds}ms');
   sw.reset();
 
-  final dataHora = dataHoraDoCarimbo(momento ?? DateTime.now());
+  // O texto é desenhado para a foto já em pé, no tamanho dela.
+  final dims = fotoW != null && fotoH != null
+      ? [fotoW, fotoH]
+      : dimensoesEmPe(bytesJpg, dimsConhecidas ?? await dimensoesImagem(imagePath));
+  final medidas =
+      MedidasDoCarimbo.da(dims[0], dims[1], comMinimapa: minimapBytes != null);
+  final texto = await desenharTextoDoCarimbo(
+    blocosDoCarimbo(
+      trecho: trecho,
+      kmtrecho: kmtrecho,
+      via: via,
+      estacaInicial: estacaInicial,
+      estacaFinal: estacaFinal,
+      servNotavel: servNotavel,
+      servNotavelDetalhe: servNotavelDetalhes,
+      descricao: descricao,
+      dataHora: dataHoraDoCarimbo(momento ?? DateTime.now()),
+      lat: lat,
+      lon: lon,
+    ),
+    medidas,
+  );
+  debugPrint('[timing] texto do carimbo (${texto.linhas} linhas) = ${sw.elapsedMilliseconds}ms');
+  sw.reset();
 
   await worker.processar(EditarParams(
-    imagePath, logoBytes, fontBytes, lat, lon,
-    trecho, kmtrecho, estacaInicial, estacaFinal, via, descricao, servNotavel, servNotavelDetalhes, dataHora, fontSize,
+    imagePath,
+    logoBytes,
+    texto: TransferableTypedData.fromList([texto.rgba]),
+    textoLargura: texto.largura,
+    textoAltura: texto.altura,
+    textoFolga: texto.folga,
     minimapBytes: minimapBytes,
     fotoRaw: fotoRaw,
     fotoW: fotoW,
@@ -555,10 +398,12 @@ Future<void> processarFoto(String imagePath, double lat, double lon,
 }
 
 
+// Adianta o que dá antes da foto: a fonte no motor e o logo no isolate.
 Future<void> aquecerCachesParaFoto(List<int> dims) async {
-  final fontSize = fonteParaFoto(dims);
   final logoBytes = await _carregarLogo();
-  final fontBytes = await _carregarFonte(fontSize);
-  final worker = await _FotoWorker.instancia();
-  await worker.aquecer(_AquecerParams(dims[0], logoBytes, fontBytes, fontSize));
+  final worker = await _FotoWorker.obter();
+  await Future.wait([
+    _carregarFonteSemErro(),
+    worker.aquecer(_AquecerParams(dims[0], logoBytes)),
+  ]);
 }

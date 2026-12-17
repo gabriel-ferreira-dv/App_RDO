@@ -9,9 +9,6 @@ export '../../core/obra/dia_de_trabalho.dart';
 // Matrículas do turno da noite (tabela turno_noturno do Supabase). Fica
 // guardado no aparelho, para o relatório sair certo sem sinal.
 class TurnoNoturnoService {
-  TurnoNoturnoService._interno();
-  static final TurnoNoturnoService instancia = TurnoNoturnoService._interno();
-
   static const String tabela = 'turno_noturno';
   static const String _chavePrefs = 'matriculas_turno_noturno';
 

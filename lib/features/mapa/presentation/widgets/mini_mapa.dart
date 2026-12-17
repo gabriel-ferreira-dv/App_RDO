@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/localizacao_service.dart';
-import '../../../../core/obra/config_da_obra.dart' show obraAtualNotifier;
+import '../../../../core/obra/obra_atual.dart';
 import '../../data/datasources/permissao_mapas_service.dart';
 import 'camada_do_projeto.dart';
 
@@ -25,6 +26,9 @@ class MiniMapa extends StatefulWidget {
 
 class _MiniMapaState extends State<MiniMapa> {
   final MapController _controlador = MapController();
+  late final _localizacao = context.read<LocalizacaoService>();
+  late final _permissaoMapas = context.read<PermissaoMapasService>();
+  late final _obra = context.read<ObraAtual>();
   late LatLng _centro = widget.centro;
 
   // `move` só vale com o mapa montado; antes, vale o `initialCenter`.
@@ -34,9 +38,9 @@ class _MiniMapaState extends State<MiniMapa> {
   void initState() {
     super.initState();
     // Acompanha o GPS sozinho, para o ponto ficar sempre no centro.
-    LocalizacaoService.instancia.posicao.addListener(_acompanharPosicao);
-    PermissaoMapasService.instancia.grupos.addListener(_redesenhar);
-    obraAtualNotifier.addListener(_redesenhar);
+    _localizacao.posicao.addListener(_acompanharPosicao);
+    _permissaoMapas.grupos.addListener(_redesenhar);
+    _obra.addListener(_redesenhar);
   }
 
   void _redesenhar() {
@@ -44,7 +48,7 @@ class _MiniMapaState extends State<MiniMapa> {
   }
 
   void _acompanharPosicao() {
-    final posicao = LocalizacaoService.instancia.posicao.value;
+    final posicao = _localizacao.posicao.value;
     if (posicao == null || !mounted) return;
     setState(() => _centro = posicao.ponto);
     if (_mapaPronto) _controlador.move(_centro, _zoomDoMiniMapa);
@@ -61,9 +65,9 @@ class _MiniMapaState extends State<MiniMapa> {
 
   @override
   void dispose() {
-    LocalizacaoService.instancia.posicao.removeListener(_acompanharPosicao);
-    PermissaoMapasService.instancia.grupos.removeListener(_redesenhar);
-    obraAtualNotifier.removeListener(_redesenhar);
+    _localizacao.posicao.removeListener(_acompanharPosicao);
+    _permissaoMapas.grupos.removeListener(_redesenhar);
+    _obra.removeListener(_redesenhar);
     _controlador.dispose();
     super.dispose();
   }
@@ -81,7 +85,7 @@ class _MiniMapaState extends State<MiniMapa> {
       ),
       children: [
         camadaDeSatelite(),
-        ...camadasDoProjeto(),
+        ...camadasDoProjeto(context),
         MarkerLayer(
           markers: [
             Marker(

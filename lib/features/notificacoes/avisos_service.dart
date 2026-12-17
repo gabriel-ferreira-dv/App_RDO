@@ -19,11 +19,12 @@ class Aviso {
 // SÓ atualizações concluídas de mapa/dados do projeto — lembretes diários e
 // mensagens do gestor não entram aqui.
 class AvisosService {
-  AvisosService._interno();
-  static final AvisosService instancia = AvisosService._interno();
+  AvisosService(this._db);
+
+  final DbHelper _db;
 
   Future<void> registrar(String titulo, String corpo) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     await db.insert('avisos', {
       'titulo': titulo,
       'corpo': corpo,
@@ -33,7 +34,7 @@ class AvisosService {
 
   // Todos os avisos, do mais recente para o mais antigo.
   Future<List<Aviso>> listar() async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     final linhas = await db.query('avisos', orderBy: 'id DESC');
     return [
       for (final l in linhas)

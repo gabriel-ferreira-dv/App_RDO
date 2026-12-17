@@ -1,7 +1,8 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../../core/widgets/galeria_imagens_page.dart';
 import '../../../camera/presentation/pages/camera_page.dart';
 import '../../domain/entities/paralisacao.dart';
@@ -12,15 +13,13 @@ import '../widgets/horarios_da_parada.dart';
 import '../widgets/local_da_parada.dart';
 import '../widgets/seletor_de_motivo.dart';
 
-// Nova paralisação ou edição de uma existente. Só desenha o ViewModel e
-// cuida do que é de tela (relógio, câmera, diálogo, avisos); abra pela rota
-// em app/rotas.dart. Fecha com true quando salvou ou excluiu.
+// Nova paralisação ou edição de uma existente; abra pela rota em
+// app/rotas.dart. Fecha com true quando salvou ou excluiu.
 //
-// A tela é dona do ViewModel e o cria uma vez só, no State: o builder da rota
-// pode rodar de novo, e um ViewModel criado lá trocaria o que está em uso
-// por um novo (sem o id da paralisação já salva, e ela seria gravada duas
-// vezes).
-class ParalisacaoFormPage extends StatefulWidget {
+// A página cria o ViewModel uma vez só, no ChangeNotifierProvider: o builder
+// da rota pode rodar de novo, e um ViewModel novo trocaria o que está em uso
+// (sem o id da paralisação já salva, e ela seria gravada duas vezes).
+class ParalisacaoFormPage extends StatelessWidget {
   final int usuarioId;
 
   // Dia de trabalho de uma paralisação nova.
@@ -30,42 +29,45 @@ class ParalisacaoFormPage extends StatefulWidget {
   // A paralisação a editar; null = nova.
   final Paralisacao? paralisacao;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final ParalisacaoFormViewModel? viewModel;
-
   const ParalisacaoFormPage({
     super.key,
     required this.usuarioId,
     required this.dia,
     required this.noturno,
     this.paralisacao,
-    this.viewModel,
   });
 
   @override
-  State<ParalisacaoFormPage> createState() => _ParalisacaoFormPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().formularioDeParalisacao(
+                usuarioId: usuarioId,
+                dia: dia,
+                noturno: noturno,
+                paralisacao: paralisacao,
+              )..iniciar(),
+      child: const ParalisacaoFormView(),
+    );
+  }
 }
 
-class _ParalisacaoFormPageState extends State<ParalisacaoFormPage> {
-  late final ParalisacaoFormViewModel _vm = widget.viewModel ??
-      Dependencias.formularioDeParalisacao(
-        usuarioId: widget.usuarioId,
-        dia: widget.dia,
-        noturno: widget.noturno,
-        paralisacao: widget.paralisacao,
-      );
-  late final _observacao = TextEditingController(text: _vm.observacao);
+// Só desenha o ViewModel e cuida do que é de tela (relógio, câmera, diálogo,
+// avisos).
+class ParalisacaoFormView extends StatefulWidget {
+  const ParalisacaoFormView({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    _vm.iniciar();
-  }
+  State<ParalisacaoFormView> createState() => _ParalisacaoFormViewState();
+}
+
+class _ParalisacaoFormViewState extends State<ParalisacaoFormView> {
+  late final _vm = context.read<ParalisacaoFormViewModel>();
+  late final _observacao = TextEditingController(text: _vm.observacao);
 
   @override
   void dispose() {
     _observacao.dispose();
-    _vm.dispose();
     super.dispose();
   }
 
@@ -168,79 +170,77 @@ class _ParalisacaoFormPageState extends State<ParalisacaoFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: Text(_vm.titulo),
-          actions: [
-            if (_vm.jaGravada)
-              IconButton(
-                tooltip: 'Excluir',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _vm.salvando ? null : _excluir,
-              ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            SeletorDeMotivo(
-              motivos: motivosParalisacao,
-              escolhido: _vm.motivo,
-              aoEscolher: _vm.escolherMotivo,
+    final vm = context.watch<ParalisacaoFormViewModel>();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(vm.titulo),
+        actions: [
+          if (vm.jaGravada)
+            IconButton(
+              tooltip: 'Excluir',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: vm.salvando ? null : _excluir,
             ),
-            const SizedBox(height: 20),
-            HorariosDaParada(
-              rotuloInicio: _vm.rotuloInicio,
-              rotuloFim: _vm.rotuloFim,
-              avisoDeOutroDia: _vm.avisoDeOutroDia,
-              aindaParado: _vm.aindaParado,
-              aoEscolherInicio: _escolherInicio,
-              aoEscolherFim: _escolherFim,
-              aoMudarAindaParado: _vm.definirAindaParado,
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          SeletorDeMotivo(
+            motivos: motivosParalisacao,
+            escolhido: vm.motivo,
+            aoEscolher: vm.escolherMotivo,
+          ),
+          const SizedBox(height: 20),
+          HorariosDaParada(
+            rotuloInicio: vm.rotuloInicio,
+            rotuloFim: vm.rotuloFim,
+            avisoDeOutroDia: vm.avisoDeOutroDia,
+            aindaParado: vm.aindaParado,
+            aoEscolherInicio: _escolherInicio,
+            aoEscolherFim: _escolherFim,
+            aoMudarAindaParado: vm.definirAindaParado,
+          ),
+          const SizedBox(height: 8),
+          LocalDaParada(
+            trechos: vm.trechos,
+            trecho: vm.trecho,
+            kms: vm.kms,
+            km: vm.km,
+            aoEscolherTrecho: vm.escolherTrecho,
+            aoEscolherKm: vm.escolherKm,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _observacao,
+            onChanged: vm.definirObservacao,
+            minLines: 2,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Observação (opcional)',
+              hintText: 'Ex.: chuva forte, pista alagada no KM 225',
+              border: OutlineInputBorder(),
             ),
-            const SizedBox(height: 8),
-            LocalDaParada(
-              trechos: _vm.trechos,
-              trecho: _vm.trecho,
-              kms: _vm.kms,
-              km: _vm.km,
-              aoEscolherTrecho: _vm.escolherTrecho,
-              aoEscolherKm: _vm.escolherKm,
-            ),
+          ),
+          if (vm.caminhosDasFotos.isNotEmpty) ...[
             const SizedBox(height: 16),
-            TextField(
-              controller: _observacao,
-              onChanged: _vm.definirObservacao,
-              minLines: 2,
-              maxLines: 4,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Observação (opcional)',
-                hintText: 'Ex.: chuva forte, pista alagada no KM 225',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            if (_vm.caminhosDasFotos.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              FotosDaParada(
-                  caminhos: _vm.caminhosDasFotos, aoAbrir: _abrirGaleria),
-            ],
-            const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: _vm.salvando ? null : _salvarEFotografar,
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: Text(_vm.rotuloDaFoto),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _vm.salvando ? null : _salvarEFechar,
-              icon: const Icon(Icons.check),
-              label: const Text('Salvar'),
-            ),
+            FotosDaParada(
+                caminhos: vm.caminhosDasFotos, aoAbrir: _abrirGaleria),
           ],
-        ),
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: vm.salvando ? null : _salvarEFotografar,
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: Text(vm.rotuloDaFoto),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: vm.salvando ? null : _salvarEFechar,
+            icon: const Icon(Icons.check),
+            label: const Text('Salvar'),
+          ),
+        ],
       ),
     );
   }

@@ -77,9 +77,6 @@ bool posicaoServeParaCarimbo(PosicaoGps? posicao, DateTime agora) =>
 
 // Localização única do app: mapa, minimapa, carimbo e sugestão usam esta.
 class LocalizacaoService {
-  LocalizacaoService._interno();
-  static final LocalizacaoService instancia = LocalizacaoService._interno();
-
   // Uma posição serve para a foto se for mais nova que isto...
   static const Duration idadeMaxima = Duration(seconds: 3);
 

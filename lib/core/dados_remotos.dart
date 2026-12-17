@@ -1,43 +1,48 @@
 import 'dart:io';
+
 import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
-Directory? _dirDadosRemotos;
+// Pasta dos CSVs e mapas baixados em Atualizações. Sem ela (antes de
+// [preparar] ou se falhar), vale o que vem no APK.
+class DadosRemotos {
+  Directory? _pasta;
 
-// Chamado no boot.
-Future<void> inicializarDadosRemotos() async {
-  final docs = await getApplicationDocumentsDirectory();
-  final dir = Directory('${docs.path}/dados_remotos');
-  if (!dir.existsSync()) dir.createSync(recursive: true);
-  _dirDadosRemotos = dir;
-}
+  Directory? get pasta => _pasta;
 
-Directory? get dirDadosRemotos => _dirDadosRemotos;
-
-// Cópia baixada do arquivo, ou null se ainda não há.
-File? arquivoRemotoOuNull(String nomeBase) {
-  final dir = _dirDadosRemotos;
-  if (dir == null) return null;
-  final arquivo = File('${dir.path}/$nomeBase');
-  return arquivo.existsSync() ? arquivo : null;
-}
-
-// true se o mapa já foi baixado.
-bool mapaBaixado(String nome) {
-  final dir = _dirDadosRemotos;
-  return dir != null && Directory('${dir.path}/$nome').existsSync();
-}
-
-// Tile do mapa baixado; transparente se o arquivo não existe.
-ImageProvider imagemOverlay(String assetDir, String nomeArquivo) {
-  final dir = _dirDadosRemotos;
-  if (dir != null) {
-    final pasta = assetDir.split('/').last;
-    final arquivo = File('${dir.path}/$pasta/$nomeArquivo');
-    if (arquivo.existsSync()) return FileImage(arquivo);
+  // Chamado no boot.
+  Future<void> preparar() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}/dados_remotos');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    _pasta = dir;
   }
-  return _tileTransparente;
+
+  // Cópia baixada do arquivo, ou null se ainda não há.
+  File? arquivo(String nomeBase) {
+    final dir = _pasta;
+    if (dir == null) return null;
+    final arquivo = File('${dir.path}/$nomeBase');
+    return arquivo.existsSync() ? arquivo : null;
+  }
+
+  // true se o mapa já foi baixado.
+  bool mapaBaixado(String nome) {
+    final dir = _pasta;
+    return dir != null && Directory('${dir.path}/$nome').existsSync();
+  }
+
+  // Tile do mapa baixado; transparente se o arquivo não existe.
+  ImageProvider imagemOverlay(String assetDir, String nomeArquivo) {
+    final dir = _pasta;
+    if (dir != null) {
+      final pasta = assetDir.split('/').last;
+      final arquivo = File('${dir.path}/$pasta/$nomeArquivo');
+      if (arquivo.existsSync()) return FileImage(arquivo);
+    }
+    return _tileTransparente;
+  }
 }
 
 final MemoryImage _tileTransparente =

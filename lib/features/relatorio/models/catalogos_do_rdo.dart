@@ -1,0 +1,42 @@
+// Catálogos de funções e máquinas: o usuário só informa quantidades (zero não
+// entra no relatório). A equipe também pode vir do apontamento.
+const funcoesDaEquipe = [
+  'Armador',
+  'Carpinteiro',
+  'Greidista',
+  'Meio Oficial Pedreiro',
+  'Motorista Bomba Concreto',
+  'Motorista De Carreta',
+  'Motorista Operador',
+  'Motorista T. C. Especiais',
+  'Motorista Veic. Pesados',
+  'Operador Maq. Pesadas',
+  'Pedreiro',
+  'Servente',
+  'Sinaleiro',
+];
+
+const tiposDeMaquinas = [
+  'Basculante',
+  'Betoneira',
+  'Carroceria',
+  'Comboio',
+  'Espargidor',
+  'Munck',
+  'Pipa',
+  'Pipa Abastecedor',
+  'Bomba Lança',
+  'Carregadeira de Pneus',
+  'Cavalo Mecânico',
+  'Escavadeira Hidráulica',
+  'Escavadeira Hidráulica Rompedor',
+  'Manipulador Telescópio',
+  'Mini-Carregadeira',
+  'Mini-Escavadeira',
+  'Motoniveladora',
+  'Retroescavadeira',
+  'Rolo Compactador',
+  'Trator Agrícola',
+  'Trator Esteira',
+  'Vibro-Acabadora',
+];

@@ -8,6 +8,7 @@ import 'package:namer_app/features/privacidade/domain/usecases/confirmar_leitura
 import 'package:namer_app/features/privacidade/presentation/pages/privacidade_page.dart';
 import 'package:namer_app/features/privacidade/presentation/viewmodels/privacidade_view_model.dart';
 
+import '../../support/com_provedores.dart';
 import 'fakes.dart';
 
 PrivacidadeViewModel _viewModel(RepositorioFalso repositorio,
@@ -98,13 +99,14 @@ void main() {
 
   group('Tela', () {
     Future<void> abrir(WidgetTester tester, PrivacidadeViewModel vm) async {
+      unawaited(vm.carregar());
       await tester.pumpWidget(MaterialApp(
         home: Builder(
           builder: (context) => Scaffold(
             body: Center(
               child: TextButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => PrivacidadePage(viewModel: vm))),
+                    builder: (_) => comViewModel(vm, const PrivacidadeView()))),
                 child: const Text('abrir'),
               ),
             ),
@@ -160,17 +162,22 @@ void main() {
         (tester) async {
       final repositorio = RepositorioFalso()
         ..avisos['010152'] = avisoDe('010152', 1);
+      final fabrica =
+          FabricaDeTeste(privacidade: () => _viewModel(repositorio));
       final redesenhar = ValueNotifier(0);
       addTearDown(redesenhar.dispose);
       var montagens = 0;
-      await tester.pumpWidget(MaterialApp(
-        home: ValueListenableBuilder(
-          valueListenable: redesenhar,
-          // Como o builder antigo da rota: um ViewModel a cada vez.
-          builder: (_, __, ___) {
-            montagens++;
-            return PrivacidadePage(viewModel: _viewModel(repositorio));
-          },
+      await tester.pumpWidget(comFabrica(
+        fabrica,
+        MaterialApp(
+          home: ValueListenableBuilder(
+            valueListenable: redesenhar,
+            // Uma tela nova a cada vez, como o builder da rota.
+            builder: (_, __, ___) {
+              montagens++;
+              return PrivacidadePage();
+            },
+          ),
         ),
       ));
       await tester.pumpAndSettle();
@@ -179,6 +186,7 @@ void main() {
       redesenhar.value++;
       await tester.pump();
       expect(montagens, 2);
+      expect(fabrica.criados, 1);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Em resumo'), findsOneWidget);
     });

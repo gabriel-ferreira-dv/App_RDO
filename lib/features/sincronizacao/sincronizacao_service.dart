@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../config/app_config.dart';
 import '../../core/database/db_helper.dart';
 import '../auth/auth_service.dart';
 import '../obra/config_da_obra_service.dart';
@@ -166,8 +167,18 @@ class SincronizacaoService {
   SincronizacaoService({
     required ConfigDaObraService configDaObra,
     required FilialDoUsuario filial,
+    required AuthService auth,
+    required DbHelper db,
+    required EdicaoRegistroService edicao,
   })  : _configDaObra = configDaObra,
-        _filial = filial;
+        _filial = filial,
+        _auth = auth,
+        _db = db,
+        _edicao = edicao;
+
+  final AuthService _auth;
+  final DbHelper _db;
+  final EdicaoRegistroService _edicao;
 
   final ConfigDaObraService _configDaObra;
 
@@ -178,12 +189,6 @@ class SincronizacaoService {
 
   // Outra rodada (aqui ou no envio em segundo plano) ainda não terminou.
   static const erroEmAndamento = 'Sincronização já em andamento';
-
-  // Teto para subir uma foto (uns 200 KB: sobra até em 3G ruim).
-  static const _limiteDaFoto = Duration(seconds: 90);
-
-  // Teto para gravar uma linha no banco.
-  static const _limiteDaGravacao = Duration(seconds: 30);
 
   bool _executando = false;
 
@@ -217,11 +222,11 @@ class SincronizacaoService {
     String dispositivo,
     Database db,
   ) async {
-    var usuario = AuthService.instancia.usuarioLogado;
+    var usuario = _auth.usuarioLogado;
     // Sem matrícula não dá para achar os registros: revalida o perfil aqui,
     // o que também renova o token que o RLS confere.
     if ((usuario?.matricula.trim() ?? '').isEmpty) {
-      usuario = await AuthService.instancia.sincronizarPerfil();
+      usuario = await _auth.sincronizarPerfil();
     }
     final matricula = usuario?.matricula.trim() ?? '';
     if (usuario?.id == null || matricula.isEmpty) {
@@ -353,7 +358,7 @@ class SincronizacaoService {
 
       try {
         final bytes =
-            await supabase.storage.from('fotos').download(caminhoStorage);
+            await supabase.storage.from(AppConfig.bucketFotos).download(caminhoStorage);
         final destino = File(
             '${pasta.path}/${origemDispositivo.substring(0, 8)}_$origemIdLocal.jpg');
         // Assíncrono: gravar síncrono aqui congelava a tela.
@@ -405,7 +410,7 @@ class SincronizacaoService {
     try {
       final supabase = Supabase.instance.client;
       final dispositivo = await _dispositivoId();
-      final db = await DbHelper.instancia.database;
+      final db = await _db.database;
 
       // A obra decide a pasta das fotos no bucket: confere antes de subir
       // (logo depois de atualizar o app, o aparelho ainda não a conhece).
@@ -606,7 +611,7 @@ class SincronizacaoService {
 
   // O que ainda está no aparelho esperando para subir.
   Future<({int registros, int fotos, int paralisacoes})> contarPendentes() async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     Future<int> contar(String tabela,
             [String condicao = 'sincronizado = 0']) async =>
         (await db.rawQuery('SELECT COUNT(*) AS n FROM $tabela WHERE $condicao'))
@@ -639,7 +644,7 @@ class SincronizacaoService {
             .eq('dispositivo_id', origem.isEmpty ? dispositivo : origem)
             .eq('id_local', (origem.isEmpty ? r['id'] : r['origem_id_local']) as int)
             .select('id')
-            .timeout(_limiteDaGravacao);
+            .timeout(AppConfig.tempoDaGravacao);
         if (alteradas.isEmpty) {
           recusadas++;
           continue;
@@ -685,7 +690,7 @@ class SincronizacaoService {
               .eq('dispositivo_id', dispositivo)
               .eq('id_local', f['id'] as int)
               .select('id')
-              .timeout(_limiteDaGravacao);
+              .timeout(AppConfig.tempoDaGravacao);
           if (alteradas.isEmpty) {
             recusadas++;
             continue;
@@ -714,7 +719,7 @@ class SincronizacaoService {
       final desde =
           prefs.getString(_chaveUltimaCorrecao) ?? '1970-01-01T00:00:00Z';
       final matricula =
-          AuthService.instancia.usuarioLogado?.matricula.trim() ?? '';
+          _auth.usuarioLogado?.matricula.trim() ?? '';
 
       var consulta = supabase
           .from('registros_app')
@@ -727,7 +732,7 @@ class SincronizacaoService {
           : consulta.or(
               'dispositivo_id.eq.$dispositivo,usuario_matricula.eq.$matricula');
       final linhas =
-          await consulta.order('editado_em').limit(500).timeout(_limiteDaGravacao);
+          await consulta.order('editado_em').limit(500).timeout(AppConfig.tempoDaGravacao);
 
       var maisRecente = desde;
       for (final l in linhas) {
@@ -755,7 +760,7 @@ class SincronizacaoService {
               where: 'id = ?', whereArgs: [local['id']]);
           continue;
         }
-        await EdicaoRegistroService.instancia
+        await _edicao
             .aplicarDoServidor(local['id'] as int, campos, editadoEm);
         aplicadas++;
       }
@@ -771,7 +776,7 @@ class SincronizacaoService {
   // Mudança numa paralisação já enviada sobrescreve a linha do servidor.
   Future<void> _enviarParalisacoes(
       SupabaseClient supabase, String dispositivo, Database db) async {
-    final usuario = AuthService.instancia.usuarioLogado;
+    final usuario = _auth.usuarioLogado;
     final matricula = usuario?.matricula.trim() ?? '';
     if (usuario?.id == null || matricula.isEmpty) return;
     try {
@@ -821,7 +826,7 @@ class SincronizacaoService {
               'paralisacao_${slugParaArquivo(f['motivo'] as String)}_${f['id']}_'
               '${dispositivo.substring(0, 8)}.jpg');
           try {
-            await supabase.storage.from('fotos').uploadBinary(
+            await supabase.storage.from(AppConfig.bucketFotos).uploadBinary(
                   caminhoStorage,
                   bytes,
                   fileOptions: const FileOptions(contentType: 'image/jpeg'),
@@ -850,7 +855,7 @@ class SincronizacaoService {
   // Clima do RDO de cada dia, para o relatório do supervisor. Um por
   // matrícula e dia: gerar o RDO de novo sobrescreve.
   Future<void> _enviarClima(SupabaseClient supabase, Database db) async {
-    final usuario = AuthService.instancia.usuarioLogado;
+    final usuario = _auth.usuarioLogado;
     final matricula = usuario?.matricula.trim() ?? '';
     if (usuario?.id == null || matricula.isEmpty) return;
     try {
@@ -885,11 +890,11 @@ class SincronizacaoService {
       Uint8List bytes, String tipo) async {
     try {
       await supabase.storage
-          .from('fotos')
+          .from(AppConfig.bucketFotos)
           .uploadBinary(caminho, bytes, fileOptions: FileOptions(contentType: tipo))
           // Sem limite, um envio preso no 4G fraco deixava a sincronização
           // "em andamento" até o app fechar.
-          .timeout(_limiteDaFoto);
+          .timeout(AppConfig.tempoDaFoto);
     } on StorageException catch (e) {
       if (e.statusCode != '409') rethrow;
     }
@@ -907,7 +912,7 @@ class SincronizacaoService {
       await supabase
           .from(tabela)
           .upsert(dados, onConflict: onConflict)
-          .timeout(_limiteDaGravacao);
+          .timeout(AppConfig.tempoDaGravacao);
     } on PostgrestException catch (e) {
       final campo = _campoDesconhecido(e, dados.keys);
       if (campo == null) rethrow;
@@ -922,7 +927,7 @@ class SincronizacaoService {
     Map<String, dynamic> dados,
   ) async {
     try {
-      await supabase.from(tabela).insert(dados).timeout(_limiteDaGravacao);
+      await supabase.from(tabela).insert(dados).timeout(AppConfig.tempoDaGravacao);
     } on PostgrestException catch (e) {
       if (e.code == '23505') return;
       // Coluna que o servidor ainda não tem: o item fica pendente, e os
@@ -945,12 +950,9 @@ String caminhoNoBucket(
         String filial, String usuarioNome, String nomeArquivo) =>
     '$filial/${slugParaArquivo(usuarioNome)}/$nomeArquivo';
 
-// Largura máxima da foto no servidor.
-const int larguraMaximaNoServidor = 1920;
-
 // Roda no compute: a foto que vai para o servidor; null se sumiu ou não abre.
 // A foto do app (720p, já carimbada) sobe como está: comprimir de novo só
-// perdia qualidade. Reduz só a que passa de [larguraMaximaNoServidor].
+// perdia qualidade. Reduz só a que passa de [AppConfig.larguraMaximaDaFoto].
 Uint8List? _prepararFotoParaUpload(String caminho) {
   final arquivo = File(caminho);
   if (!arquivo.existsSync()) return null;
@@ -958,14 +960,14 @@ Uint8List? _prepararFotoParaUpload(String caminho) {
     final bytes = arquivo.readAsBytesSync();
     // Só o cabeçalho: decodificar a foto inteira para saber a largura é caro.
     final largura = img.JpegDecoder().startDecode(bytes)?.width;
-    if (largura != null && largura > 0 && largura <= larguraMaximaNoServidor) {
+    if (largura != null && largura > 0 && largura <= AppConfig.larguraMaximaDaFoto) {
       return bytes;
     }
     final original = img.decodeImage(bytes);
     if (original == null) return null;
-    if (original.width <= larguraMaximaNoServidor) return bytes;
+    if (original.width <= AppConfig.larguraMaximaDaFoto) return bytes;
     final reduzida = img.copyResize(original,
-        width: larguraMaximaNoServidor, interpolation: img.Interpolation.average);
+        width: AppConfig.larguraMaximaDaFoto, interpolation: img.Interpolation.average);
     return Uint8List.fromList(img.encodeJpg(reduzida, quality: 90));
   } catch (_) {
     return null;

@@ -6,7 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../core/supabase_config.dart';
+import '../../config/app_config.dart';
+import '../../core/rede/cliente_http.dart';
 import 'atualizacao_dados_service.dart';
 
 // Versão do app publicada no Supabase (ver supabase/versao_app.sql).
@@ -58,6 +59,10 @@ AtualizacaoDisponivel? compararVersoes(int instalado, VersaoPublicada publicada)
       obrigatoria: instalado < publicada.minima);
 }
 
+// Baixa a versão e abre o instalador; null = deu certo.
+typedef BaixarVersao = Future<String?> Function(VersaoPublicada versao,
+    {void Function(double progresso)? aoProgredir});
+
 // Atualização do app pelo Supabase. Só Android (no iPhone, só App Store/TestFlight).
 class AtualizacaoAppService {
   AtualizacaoAppService(this._dados);
@@ -105,7 +110,7 @@ class AtualizacaoAppService {
       }
       final apk = File('${cache.path}/rdo-cbm-${versao.codigo}.apk');
       await _dados.baixarParaArquivo(
-        '$supabaseUrl/storage/v1/object/public/dados/${versao.arquivo}',
+        AppConfig.urlPublica(AppConfig.bucketDados, versao.arquivo),
         apk,
         aoProgredir: aoProgredir,
       );
@@ -119,7 +124,7 @@ class AtualizacaoAppService {
     } catch (e) {
       debugPrint('Download da atualização do app falhou: $e');
       // 404 = "arquivo" não bate com o nome do APK no bucket.
-      if (e is HttpException && e.message.contains('HTTP 404')) {
+      if (e is RespostaHttp && e.naoEncontrado) {
         return 'Atualização não encontrada no servidor — confira a coluna '
             '"arquivo" em versao_app';
       }

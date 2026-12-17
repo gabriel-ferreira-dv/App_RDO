@@ -8,6 +8,8 @@ Antes do app, as fotos e os avisos de serviço chegavam pelo grupo do WhatsApp, 
 
 A ideia é que o registro já saia padronizado do campo. O encarregado escolhe o trecho, o KM, a estaca e o serviço, tira as fotos, e cada foto sai carimbada com essas informações, data, hora, coordenada, o logo e um minimapa do local.
 
+O texto do carimbo é desenhado pelo próprio Flutter com a Roboto Bold (`assets/fonts/roboto_bold.ttf`, licença Apache 2.0), já no tamanho da foto: sai nítido em qualquer celular e aceita qualquer caractere. Isso fica em `lib/features/camera/data/datasources/texto_do_carimbo.dart`. Se o texto não puder ser desenhado na hora (com o app em segundo plano, por exemplo), o carimbo de uma correção é refeito na próxima vez que o app abrir.
+
 O app guarda também a foto sem carimbo e o minimapa separados. É deles que o carimbo é refeito quando um registro é corrigido, e é por isso que o painel consegue mostrar a foto sem carimbo. Toda correção fica registrada no Supabase, na tabela `registros_edicoes` (quem alterou, quando, o valor antigo e o novo).
 
 ## O que tem no app
@@ -60,24 +62,28 @@ Separei por funcionalidade, uma pasta para cada em `lib/features/`. Estou passan
 - `data/`: o acesso aos dados (SQLite, Supabase, CSVs) e as implementações dos repositórios.
 - `presentation/`: as páginas (`pages/`), os pedaços de tela (`widgets/`) e os ViewModels (`viewmodels/`).
 
-Para o estado das telas eu uso MVVM com o que o próprio Flutter já tem, sem pacote a mais. O ViewModel é um `ChangeNotifier` com o estado e as ações da tela, e a página só desenha o que ele tem, com um `ListenableBuilder`. Os widgets não têm regra.
+Para o estado das telas eu uso MVVM. O ViewModel é um `ChangeNotifier` com o estado e as ações da tela. A página cria o ViewModel num `ChangeNotifierProvider`, e a View, separada, só desenha o que ele tem, com `context.watch`. Os widgets não têm regra.
 
-Quem liga tudo é `lib/app/dependencias.dart`: lá eu monto os repositórios, os serviços e os ViewModels, passando cada coisa pelo construtor. É isso que deixa testar cada ViewModel com um repositório falso, sem banco e sem Supabase.
+Quem liga tudo é `lib/app/composicao/`. O `Servicos` monta uma vez só os repositórios e os serviços, passando cada coisa pelo construtor, e a `FabricaDeViewModels` cria os ViewModels. Os dois chegam às telas pelo Provider, na raiz do app: a tela pede com `context.read<T>()`. É isso que deixa testar cada ViewModel com um repositório falso, sem banco e sem Supabase. O envio em segundo plano roda sem tela e monta o seu próprio `Servicos`.
 
-Dois cuidados:
+O que vale para o app inteiro e muda com ele aberto também vai pelo Provider, como `ChangeNotifier`: a obra em uso (`ObraAtual`, de onde saem o fuso, as vias e os mapas), a sessão do `AuthService` e o tema. Não há variável global: quem precisa da obra recebe o `ObraAtual` no construtor, e a tela que depende dela usa `context.watch` ou `context.select`.
 
-- A tela cria o ViewModel uma vez só, no `State` (`late final _vm = widget.viewModel ?? Dependencias.x()`), nunca no builder de uma rota, folha ou diálogo. Esses builders rodam de novo, num arrasto por exemplo, e trocavam o ViewModel no meio do uso. Por isso `lib/app/rotas.dart` só navega.
-- ViewModel que espera resposta do banco ou da rede usa o mixin `DescarteSeguro` (`lib/core/estado/`). Ele ignora a resposta que chega depois de a tela fechar, em vez de dar erro.
+Três cuidados:
 
-Já estão nesse padrão: privacidade, paralisação, histórico, admin, registro e mapa. Câmera, supervisor, relatório, sincronização e o resto ainda estão do jeito antigo, com a tela chamando um `*_service.dart` direto.
+- O ViewModel nasce no `create` do `ChangeNotifierProvider`, que roda uma vez só, e nunca no builder de uma rota, folha ou diálogo. Esses builders rodam de novo, num arrasto por exemplo, e trocavam o ViewModel no meio do uso. Por isso `lib/app/rotas.dart` só navega.
+- A primeira carga também sai do `create` (`context.read<FabricaDeViewModels>().x()..carregar()`). Chamada no `initState` da View, ela avisa o Provider enquanto ele ainda está montando, e o Flutter acusa erro.
+- Quem descarta o ViewModel é o Provider, quando a tela fecha. ViewModel que espera resposta do banco ou da rede usa o mixin `DescarteSeguro` (`lib/core/estado/`), que ignora a resposta que chega depois disso, em vez de dar erro.
+
+Todas as telas estão nesse padrão: nenhuma chama um `*_service.dart` direto. A única sem ViewModel é o tutorial, que é só texto. A `FabricaDeViewModels` é dividida por área (`fabrica_da_sessao.dart`, `fabrica_do_registro.dart` e `fabrica_da_equipe.dart`). Nos ViewModels do início, da câmera, do relatório, das atualizações, do login e do estado do envio, cada dependência chega como uma função, e o teste passa uma função falsa no lugar.
 
 As cores e o tema ficam em `lib/core/theme/`, e as extensões de data e texto em `lib/core/extensions/`.
 
 ```
 lib/
   main.dart
-  app/             abertura do app, rotas e Dependencias (onde tudo é montado)
-  core/            banco local, tema, extensões, configuração da obra e do Supabase, widgets comuns
+  app/             abertura do app, rotas e composicao/ (onde tudo é montado)
+  config/          URLs, chaves, buckets e tempos limite
+  core/            banco local, tema, extensões, rede (dio), configuração da obra, widgets comuns
   features/
     inicio/        casca do app (barras de cima e de baixo), Início e resumo do dia
     auth/          login, sessão e a cópia da senha para entrar sem internet
@@ -96,7 +102,7 @@ lib/
     tutorial/
 supabase/          config e migrations do banco
 supabase_consultas/  scripts antigos que eu rodava no SQL Editor (fora do git)
-tool/              scripts de apoio: fontes do carimbo, ícone, preparação dos mapas e mudança das fotos para a pasta da filial
+tool/              scripts de apoio: ícone, preparação dos mapas e mudança das fotos para a pasta da filial
 scripts/           pull_db.ps1 (banco de um celular pro PC) e copiar_estrutura_do_banco.ps1 (estrutura do Supabase)
 test/
 ```
@@ -138,13 +144,17 @@ Para ver os widgets sem abrir o app inteiro, uso o Widget Preview (os exemplos e
 flutter widget-preview start
 ```
 
-A URL e a chave pública do Supabase ficam em `lib/core/supabase_config.dart`. Essa chave é pública mesmo, porque vai dentro do APK. Quem protege os dados são as regras de RLS.
+URLs, chaves, buckets e tempos limite ficam em `lib/config/app_config.dart`. A chave do Supabase é pública mesmo, porque vai dentro do APK. Quem protege os dados são as regras de RLS.
+
+As chamadas REST que não passam pelo Supabase (clima no Open-Meteo, satélite do mapa do PDF e downloads de dados, mapas e APK) usam o `ClienteHttp` (`lib/core/rede/`), feito com o dio. Erro de rede vira `FalhaDeRede` (sem conexão, tempo esgotado, resposta com erro), com uma mensagem pronta para a tela.
 
 Para gerar o APK e instalar nos celulares, escrevi o passo a passo no [README-build.md](README-build.md).
 
 ## Testes
 
-Os testes ficam em `test/`, separados do mesmo jeito que as features. Nas partes que já estão em camadas, cada ViewModel tem teste do fluxo (carregar, escolher, salvar, dar erro) com um repositório falso, que fica em `test/features/<feature>/fakes.dart`, e as telas principais têm teste de widget. No resto, os testes cobrem principalmente a lógica: o carimbo da foto, as estacas e o KM final, a sugestão pelo GPS, a leitura dos CSVs, o texto e as fotos do PDF, o clima e o efetivo do RDO, a sincronização, o relatório consolidado e o mapa de avanço.
+Os testes ficam em `test/`, separados do mesmo jeito que as features. Os ViewModels têm teste do fluxo (carregar, escolher, salvar, dar erro), com um repositório falso de `test/features/<feature>/fakes.dart` ou com funções falsas, e as telas principais têm teste de widget, montando a View com o ViewModel do teste (`comViewModel`, em `test/support/com_provedores.dart`). Fora dos ViewModels, os testes cobrem principalmente a lógica: o carimbo da foto, as estacas e o KM final, a sugestão pelo GPS, a leitura dos CSVs, o texto e as fotos do PDF, o clima e o efetivo do RDO, a sincronização, o relatório consolidado e o mapa de avanço.
+
+Em `test/arquitetura/` fica o teste que falha se voltar a aparecer um singleton (`.instancia`) ou o antigo `Dependencias.` em `lib/`.
 
 O que depende de câmera, GPS ou do Supabase de verdade eu testo no celular ou no emulador.
 

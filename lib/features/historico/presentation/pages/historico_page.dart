@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../../core/widgets/galeria_imagens_page.dart';
 import '../../../auth/models/usuario.dart';
 import '../../../registro/domain/entities/campos_do_registro.dart';
@@ -14,33 +15,30 @@ import '../widgets/titulo_do_dia.dart';
 
 // Registros do usuário, do mais recente para o mais antigo, com o filtro de
 // período. Tocar abre as fotos; o lápis abre a correção.
-class HistoricoPage extends StatefulWidget {
+class HistoricoPage extends StatelessWidget {
   final Usuario usuario;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final HistoricoViewModel? viewModel;
-
-  const HistoricoPage({super.key, required this.usuario, this.viewModel});
+  const HistoricoPage({super.key, required this.usuario});
 
   @override
-  State<HistoricoPage> createState() => _HistoricoPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().historico(usuario)..carregar(),
+      child: const HistoricoView(),
+    );
+  }
 }
 
-class _HistoricoPageState extends State<HistoricoPage> {
-  late final HistoricoViewModel _vm =
-      widget.viewModel ?? Dependencias.historico(widget.usuario);
+class HistoricoView extends StatefulWidget {
+  const HistoricoView({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    _vm.carregar();
-  }
+  State<HistoricoView> createState() => _HistoricoViewState();
+}
 
-  @override
-  void dispose() {
-    _vm.dispose();
-    super.dispose();
-  }
+class _HistoricoViewState extends State<HistoricoView> {
+  late final _vm = context.read<HistoricoViewModel>();
 
   void _abrirFotos(RegistroAgrupado registro) {
     Navigator.of(context).push(MaterialPageRoute(
@@ -89,31 +87,29 @@ class _HistoricoPageState extends State<HistoricoPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) => Column(
-        children: [
-          FiltroDePeriodo(
-            escolhido: _vm.periodo,
-            aoEscolher: _vm.escolherPeriodo,
+    final vm = context.watch<HistoricoViewModel>();
+    return Column(
+      children: [
+        FiltroDePeriodo(
+          escolhido: vm.periodo,
+          aoEscolher: vm.escolherPeriodo,
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: vm.carregar,
+            child: _conteudo(vm),
           ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _vm.carregar,
-              child: _conteudo(),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _conteudo() {
-    if (_vm.carregando) {
+  Widget _conteudo(HistoricoViewModel vm) {
+    if (vm.carregando) {
       return const Center(child: CircularProgressIndicator());
     }
-    final linhas = _vm.linhas;
-    if (linhas.isEmpty && _vm.falhou) {
+    final linhas = vm.linhas;
+    if (linhas.isEmpty && vm.falhou) {
       return const HistoricoVazio(
         mensagem: 'Não foi possível abrir o histórico',
         detalhe: 'Puxe para baixo para tentar de novo',
@@ -121,8 +117,8 @@ class _HistoricoPageState extends State<HistoricoPage> {
     }
     if (linhas.isEmpty) {
       return HistoricoVazio(
-        mensagem: _vm.periodo.semRegistros,
-        aoVerTodos: _vm.podeVerTodos ? _vm.verTodos : null,
+        mensagem: vm.periodo.semRegistros,
+        aoVerTodos: vm.podeVerTodos ? vm.verTodos : null,
       );
     }
     return ListView(

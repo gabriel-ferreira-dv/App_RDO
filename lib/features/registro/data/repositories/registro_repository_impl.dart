@@ -6,7 +6,9 @@ import '../../domain/repositories/registro_repository.dart';
 // Grava e lista os registros (operações) e as fotos de cada um no banco do
 // celular (sqflite).
 class RegistroRepositoryImpl implements RegistroRepository {
-  const RegistroRepositoryImpl();
+  const RegistroRepositoryImpl(this._db);
+
+  final DbHelper _db;
 
   // Cria o registro com os campos selecionados na Home e retorna o id gerado,
   // usado depois para vincular as fotos tiradas na câmera.
@@ -28,7 +30,7 @@ class RegistroRepositoryImpl implements RegistroRepository {
     String emNomeDeNome = '',
     required String descricao,
   }) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     return db.insert('registros', {
       'usuario_id': usuarioId,
       'trecho': trecho,
@@ -61,7 +63,7 @@ class RegistroRepositoryImpl implements RegistroRepository {
     String caminhoMinimapa = '',
     DateTime? criadoEm,
   }) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     await db.insert('fotos', {
       'registro_id': registroId,
       'caminho_arquivo': caminhoArquivo,
@@ -75,7 +77,7 @@ class RegistroRepositoryImpl implements RegistroRepository {
 
   @override
   Future<List<Registro>> listarRegistros(int usuarioId) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     final resultado = await db.query(
       'registros',
       where: 'usuario_id = ?',
@@ -92,7 +94,7 @@ class RegistroRepositoryImpl implements RegistroRepository {
   @override
   Future<List<FotoComContexto>> listarFotosComContexto(int usuarioId,
       {String? desde}) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     final resultado = await db.rawQuery('''
       SELECT
         f.id AS foto_id,

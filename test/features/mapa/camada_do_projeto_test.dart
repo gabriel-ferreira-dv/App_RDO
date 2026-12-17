@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:namer_app/core/dados_remotos.dart';
 import 'package:namer_app/core/obra/config_da_obra.dart';
 import 'package:namer_app/features/mapa/data/datasources/mapas_do_projeto.dart';
 import 'package:namer_app/features/mapa/presentation/widgets/camada_do_projeto.dart';
@@ -8,16 +9,18 @@ import 'package:namer_app/features/mapa/presentation/widgets/camada_do_projeto.d
 // O primeiro mapa da obra, cortado em outra grade.
 GradeDoMapa _grade(int linhas, int colunas) {
   final base = configPadrao.mapas.first;
-  return GradeDoMapa(MapaInfo(
-    base.nome,
-    base.rotulo,
-    swE: base.swE,
-    swN: base.swN,
-    neE: base.neE,
-    neN: base.neN,
-    linhas: linhas,
-    colunas: colunas,
-  ));
+  return GradeDoMapa(
+      MapaInfo(
+        base.nome,
+        base.rotulo,
+        swE: base.swE,
+        swN: base.swN,
+        neE: base.neE,
+        neN: base.neN,
+        linhas: linhas,
+        colunas: colunas,
+      ),
+      configPadrao.zonaUtm);
 }
 
 void main() {
@@ -29,6 +32,7 @@ void main() {
     final grande = _grade(20, 20);
     final pequena = _grade(2, 2);
     final atual = ValueNotifier(grande);
+    final dados = DadosRemotos();
     addTearDown(atual.dispose);
 
     await tester.pumpWidget(MaterialApp(
@@ -39,7 +43,8 @@ void main() {
         children: [
           ValueListenableBuilder(
             valueListenable: atual,
-            builder: (_, grade, __) => CamadaDoProjeto(grade, zoomMinimo: 0),
+            builder: (_, grade, __) =>
+                CamadaDoProjeto(grade, dados, zoomMinimo: 0),
           ),
         ],
       ),

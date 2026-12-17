@@ -8,11 +8,12 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 import '../../core/database/db_helper.dart';
 import '../../core/utils/date_formatter.dart';
+import '../paralisacao/domain/repositories/paralisacao_repository.dart';
 import '../registro/domain/entities/grupo_atividade.dart';
 import '../registro/domain/regras/textos_do_registro.dart';
 import '../registro/domain/regras/vias_estaqueamento.dart' show textoDoKm;
-import '../../app/dependencias.dart';
 import '../paralisacao/domain/entities/paralisacao.dart';
+import '../registro/domain/repositories/registro_repository.dart';
 import 'foto_no_pdf.dart';
 import 'mapa_do_relatorio.dart';
 import 'texto_pdf.dart';
@@ -22,14 +23,26 @@ import '../../core/extensions/data_hora_extensions.dart';
 
 // RDO do dia em PDF, com as fotos agrupadas como no Histórico.
 class RelatorioService {
-  RelatorioService._interno();
-  static final RelatorioService instancia = RelatorioService._interno();
+  RelatorioService({
+    required DbHelper db,
+    required RegistroRepository registros,
+    required ParalisacaoRepository paralisacoes,
+    required MapaDoRelatorio mapa,
+  })  : _db = db,
+        _registros = registros,
+        _paralisacoes = paralisacoes,
+        _mapa = mapa;
+
+  final DbHelper _db;
+  final RegistroRepository _registros;
+  final ParalisacaoRepository _paralisacoes;
+  final MapaDoRelatorio _mapa;
 
   // Fotos do dia de trabalho, agrupadas por atividade. No turno da noite o dia
   // vai até o meio-dia seguinte (ver diaDoTurno).
   Future<List<GrupoAtividade>> buscarGruposDoDia(int usuarioId, DateTime dia,
       {bool noturno = false}) async {
-    final todasFotos = await Dependencias.registros.listarFotosComContexto(usuarioId);
+    final todasFotos = await _registros.listarFotosComContexto(usuarioId);
     final alvo = DateTime(dia.year, dia.month, dia.day);
     final fotosDoDia = todasFotos.where((f) {
       final local = DateTime.tryParse(f.fotoCriadoEm)?.toLocal();
@@ -69,7 +82,7 @@ class RelatorioService {
 
   // Infos do RDO já salvas para o dia (pré-preenchem o formulário).
   Future<RelatorioDiarioInfo?> buscarInfoDoDia(int usuarioId, DateTime dia) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     final resultado = await db.query(
       'relatorio_diario_info',
       where: 'usuario_id = ? AND data = ?',
@@ -82,7 +95,7 @@ class RelatorioService {
 
   // Salva ou substitui as infos do dia (UNIQUE usuario_id + data).
   Future<void> salvarInfoDoDia(RelatorioDiarioInfo info) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     await db.insert(
       'relatorio_diario_info',
       info.toMap()..remove('id'),
@@ -101,7 +114,7 @@ class RelatorioService {
   }) async {
     // Banco e assets só existem no isolate principal: busca tudo aqui.
     final grupos = await buscarGruposDoDia(usuarioId, dia, noturno: noturno);
-    final paradas = await Dependencias.paralisacoes
+    final paradas = await _paralisacoes
         .listarDoDia(usuarioId, dia, noturno: noturno);
     // Dia só de chuva: sem foto de serviço, mas com paralisação, sai assim mesmo.
     if (grupos.isEmpty && paradas.isEmpty) return null;
@@ -111,14 +124,14 @@ class RelatorioService {
           linha: textoParaPdf(p.descricao),
           legenda: textoParaPdf('Paralisação - ${p.motivo}'),
           fotos: [
-            for (final f in await Dependencias.paralisacoes.fotosDe(p.id!))
+            for (final f in await _paralisacoes.fotosDe(p.id!))
               (caminho: f.caminhoArquivo, criadoEm: f.criadoEm),
           ],
         ),
     ];
     final parado = tempoParado([for (final p in paradas) (inicio: p.inicio, fim: p.fim)]);
     // Onde o serviço do dia foi feito. Sem estaca com coordenada, fica sem mapa.
-    final mapa = await montarMapaDasAtividades([
+    final mapa = await _mapa.montar([
       for (final g in grupos)
         for (final r in g.registros)
           (
@@ -148,7 +161,7 @@ class RelatorioService {
   }
 
   // Roda no isolate (via _montarPdfEmIsolate), nunca na thread principal.
-  Future<Uint8List> _montarPdf(_ParametrosPdf p) async {
+  static Future<Uint8List> _montarPdf(_ParametrosPdf p) async {
     final grupos = p.grupos;
     final info = p.info;
     final nomeUsuario = textoParaPdf(p.nomeUsuario);
@@ -235,7 +248,7 @@ class RelatorioService {
   }
 
   // Infos do RDO preenchidas no formulário; null se nada foi preenchido.
-  pw.Widget? _construirBlocoInfo(RelatorioDiarioInfo? info) {
+  static pw.Widget? _construirBlocoInfo(RelatorioDiarioInfo? info) {
     if (info == null) return null;
     // Texto digitado no celular: limpa o que a fonte do PDF não desenha.
     final linhasEquipe = linhasParaPdf(_linhasNaoVazias(info.equipe));
@@ -304,7 +317,7 @@ class RelatorioService {
   }
 
   // Lista "Atividades", montada dos registros; null se não há grupos.
-  pw.Widget? _construirAtividadesResumo(List<GrupoAtividade> grupos) {
+  static pw.Widget? _construirAtividadesResumo(List<GrupoAtividade> grupos) {
     final itens = <String>[];
     // Junta só registros com todos os campos do texto iguais.
     final chavesVistas = <String>{};
@@ -359,7 +372,7 @@ class RelatorioService {
   }
 
   // Lista "Paralisações" com o total parado; null se não houve.
-  pw.Widget? _construirParalisacoes(List<_ParalisacaoNoPdf> paradas, Duration total) {
+  static pw.Widget? _construirParalisacoes(List<_ParalisacaoNoPdf> paradas, Duration total) {
     if (paradas.isEmpty) return null;
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -385,11 +398,11 @@ class RelatorioService {
   }
 
   // Linhas não vazias de um campo multi-linha.
-  List<String> _linhasNaoVazias(String texto) =>
+  static List<String> _linhasNaoVazias(String texto) =>
       texto.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
 
   // Coluna de título + itens (Equipe e Máquinas).
-  pw.Widget _construirColunaLista(String titulo, List<String> itens) {
+  static pw.Widget _construirColunaLista(String titulo, List<String> itens) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
@@ -400,7 +413,7 @@ class RelatorioService {
   }
 
   // Título e dados do grupo num widget só, para não quebrar página no meio.
-  pw.Widget _construirCabecalhoGrupo(GrupoAtividade grupo) {
+  static pw.Widget _construirCabecalhoGrupo(GrupoAtividade grupo) {
     final vias = grupo.registros.map((r) => r.via.trim()).where((v) => v.isNotEmpty).toSet();
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -433,7 +446,7 @@ class RelatorioService {
   }
 
   // Cabeçalho da 1ª página. O logo é branco, por isso o fundo preto.
-  pw.Widget _construirCabecalho(pw.MemoryImage logo, String nomeUsuario, String dataFormatada) {
+  static pw.Widget _construirCabecalho(pw.MemoryImage logo, String nomeUsuario, String dataFormatada) {
     return pw.Container(
       decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.black)),
       child: pw.Column(
@@ -486,7 +499,7 @@ class RelatorioService {
   }
 
   // Barra preta com título branco (nome de cada grupo).
-  pw.Widget _construirBarraTitulo(String texto) {
+  static pw.Widget _construirBarraTitulo(String texto) {
     return pw.Container(
       color: PdfColors.black,
       padding: const pw.EdgeInsets.symmetric(vertical: 6),
@@ -499,7 +512,7 @@ class RelatorioService {
   }
 
   // Foto com legenda: número, descrição e estaca.
-  pw.Widget _construirFoto(FotoAgrupada foto, RegistroAgrupado registro, int numero, double largura) {
+  static pw.Widget _construirFoto(FotoAgrupada foto, RegistroAgrupado registro, int numero, double largura) {
     final descricao = registro.descricao.trim();
     // Texto livre: limpa antes de desenhar.
     // Área de apoio não tem estaca.
@@ -513,7 +526,7 @@ class RelatorioService {
     return _fotoComLegenda(foto.caminhoArquivo, foto.criadoEm, legenda, numero, largura);
   }
 
-  pw.Widget _fotoComLegenda(
+  static pw.Widget _fotoComLegenda(
       String caminho, String criadoEm, String legenda, int numero, double largura) {
     final bytes = _lerEDownscalear(caminho);
     final hora = formatarHora(criadoEm);
@@ -560,7 +573,7 @@ class RelatorioService {
 
   // Lê e reduz a foto para o PDF não ficar enorme; null se o arquivo sumiu.
   // Síncrono: só roda no isolate.
-  Uint8List? _lerEDownscalear(String caminho) {
+  static Uint8List? _lerEDownscalear(String caminho) {
     final arquivo = File(caminho);
     if (!arquivo.existsSync()) return null;
     try {
@@ -614,4 +627,4 @@ class _ParametrosPdf {
 
 // Entrada do compute (precisa ser função de nível superior).
 Future<Uint8List> _montarPdfEmIsolate(_ParametrosPdf parametros) =>
-    RelatorioService.instancia._montarPdf(parametros);
+    RelatorioService._montarPdf(parametros);

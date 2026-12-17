@@ -4,9 +4,6 @@ import 'package:timezone/timezone.dart' as tz;
 
 // Lembrete de registro, de segunda a sábado: notificação local, funciona offline.
 class LembretesService {
-  LembretesService._interno();
-  static final LembretesService instancia = LembretesService._interno();
-
   // Horário do lembrete (16:30, antes do fim do turno).
   static const int horaLembrete = 16;
   static const int minutoLembrete = 30;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../../core/widgets/filtro_dia_dropdown.dart';
 import '../../../auth/models/usuario.dart';
 import '../viewmodels/importar_atividade_view_model.dart';
@@ -9,76 +10,65 @@ import '../widgets/cartao_de_registro_anterior.dart';
 // Lista os registros anteriores do usuário para servir de modelo a um novo
 // registro. Ao tocar num item, a página fecha devolvendo o Registro escolhido
 // (Navigator.pop(registro)).
-class ImportarAtividadePage extends StatefulWidget {
+class ImportarAtividadePage extends StatelessWidget {
   final Usuario usuario;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final ImportarAtividadeViewModel? viewModel;
-
-  const ImportarAtividadePage(
-      {super.key, required this.usuario, this.viewModel});
+  const ImportarAtividadePage({super.key, required this.usuario});
 
   @override
-  State<ImportarAtividadePage> createState() => _ImportarAtividadePageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().importarAtividade(usuario)
+            ..carregar(),
+      child: const ImportarAtividadeView(),
+    );
+  }
 }
 
-class _ImportarAtividadePageState extends State<ImportarAtividadePage> {
-  late final ImportarAtividadeViewModel _vm =
-      widget.viewModel ?? Dependencias.importarAtividade(widget.usuario);
-
-  @override
-  void initState() {
-    super.initState();
-    _vm.carregar();
-  }
-
-  @override
-  void dispose() {
-    _vm.dispose();
-    super.dispose();
-  }
+class ImportarAtividadeView extends StatelessWidget {
+  const ImportarAtividadeView({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Importar atividade anterior')),
-      body: ListenableBuilder(
-        listenable: _vm,
-        builder: (context, _) {
-          if (_vm.carregando) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (_vm.falhou) {
-            return const _SemRegistros(
-                'Não foi possível ler os registros anteriores');
-          }
-          if (_vm.semRegistros) {
-            return const _SemRegistros('Nenhum registro anterior encontrado');
-          }
-          final registros = _vm.registros;
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            // +1 para o cabeçalho (instrução + filtro por dia).
-            itemCount: registros.length + 1,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return _Cabecalho(
-                  dias: _vm.dias,
-                  diaFiltro: _vm.diaFiltro,
-                  aoFiltrar: _vm.filtrarPorDia,
-                );
-              }
-              final r = registros[index - 1];
-              return CartaoDeRegistroAnterior(
-                registro: r,
-                titulo: _vm.titulo(r),
-                data: _vm.data(r),
-                aoEscolher: () => Navigator.of(context).pop(r),
-              );
-            },
+      body: _lista(context.watch<ImportarAtividadeViewModel>()),
+    );
+  }
+
+  Widget _lista(ImportarAtividadeViewModel vm) {
+    if (vm.carregando) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (vm.falhou) {
+      return const _SemRegistros(
+          'Não foi possível ler os registros anteriores');
+    }
+    if (vm.semRegistros) {
+      return const _SemRegistros('Nenhum registro anterior encontrado');
+    }
+    final registros = vm.registros;
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      // +1 para o cabeçalho (instrução + filtro por dia).
+      itemCount: registros.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return _Cabecalho(
+            dias: vm.dias,
+            diaFiltro: vm.diaFiltro,
+            aoFiltrar: vm.filtrarPorDia,
           );
-        },
-      ),
+        }
+        final r = registros[index - 1];
+        return CartaoDeRegistroAnterior(
+          registro: r,
+          titulo: vm.titulo(r),
+          data: vm.data(r),
+          aoEscolher: () => Navigator.of(context).pop(r),
+        );
+      },
     );
   }
 }

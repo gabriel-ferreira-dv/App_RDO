@@ -8,6 +8,8 @@ import 'package:namer_app/features/mapa/domain/repositories/navegacao_estacas_re
 import 'package:namer_app/features/mapa/presentation/viewmodels/escolha_de_estaca_view_model.dart';
 import 'package:namer_app/features/mapa/presentation/widgets/folha_de_navegacao.dart';
 
+import '../../support/com_provedores.dart';
+
 class _EstacasFalsas implements NavegacaoEstacasRepository {
   @override
   Future<List<String>> trechos() async => ['C1', 'D2'];
@@ -96,24 +98,28 @@ void main() {
   // sempre, perdendo o trecho escolhido.
   testWidgets('arrastar a folha não troca o ViewModel nem perde a escolha',
       (tester) async {
+    final fabrica = FabricaDeTeste(
+      escolhaDeEstaca: () =>
+          EscolhaDeEstacaViewModel(repositorio: _EstacasFalsas()),
+    );
     var montagens = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              // Como o builder antigo: um ViewModel a cada vez.
-              builder: (_) {
-                montagens++;
-                return FolhaDeNavegacao(
-                  viewModel:
-                      EscolhaDeEstacaViewModel(repositorio: _EstacasFalsas()),
-                );
-              },
+    await tester.pumpWidget(comFabrica(
+      fabrica,
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                // Uma folha nova a cada vez, como no app.
+                builder: (_) {
+                  montagens++;
+                  return FolhaDeNavegacao();
+                },
+              ),
+              child: const Text('abrir'),
             ),
-            child: const Text('abrir'),
           ),
         ),
       ),
@@ -131,6 +137,7 @@ void main() {
     await tester.drag(find.text('Ir para uma estaca'), const Offset(0, 20));
     await tester.pumpAndSettle();
     expect(montagens, greaterThan(antes));
+    expect(fabrica.criados, 1);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('C1'), findsOneWidget);
     expect(find.text('KM'), findsOneWidget);

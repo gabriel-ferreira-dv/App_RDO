@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../atualizacao_app_service.dart';
-import '../../../../app/dependencias.dart';
 
 // Oferece a atualização do app: aviso com as novidades e, se o usuário
 // aceitar, download com progresso e o instalador do Android.
@@ -11,8 +10,9 @@ import '../../../../app/dependencias.dart';
 // é instalada, porque o Android fecha o app nessa hora.
 Future<void> oferecerAtualizacaoDoApp(
   BuildContext context,
-  AtualizacaoDisponivel atualizacao,
-) async {
+  AtualizacaoDisponivel atualizacao, {
+  required BaixarVersao baixar,
+}) async {
   final versao = atualizacao.versao;
   while (context.mounted) {
     final aceitou = await showDialog<bool>(
@@ -58,7 +58,7 @@ Future<void> oferecerAtualizacaoDoApp(
     );
     if (aceitou != true || !context.mounted) return;
 
-    final erro = await _baixarComProgresso(context, versao);
+    final erro = await _baixarComProgresso(context, versao, baixar);
     if (!context.mounted) return;
     if (erro != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(erro)));
@@ -70,6 +70,7 @@ Future<void> oferecerAtualizacaoDoApp(
 Future<String?> _baixarComProgresso(
   BuildContext context,
   VersaoPublicada versao,
+  BaixarVersao baixar,
 ) async {
   final progresso = ValueNotifier<double>(0);
   showDialog<void>(
@@ -94,8 +95,7 @@ Future<String?> _baixarComProgresso(
     ),
   );
 
-  final erro = await Dependencias.atualizacaoApp
-      .baixarEInstalar(versao, aoProgredir: (p) => progresso.value = p);
+  final erro = await baixar(versao, aoProgredir: (p) => progresso.value = p);
   if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
   progresso.dispose();
   return erro;

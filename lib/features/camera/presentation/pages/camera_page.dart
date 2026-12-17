@@ -1,29 +1,26 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
-import '../../../../core/localizacao_service.dart';
-import '../../../../core/utils/arquivos_da_foto.dart';
-import '../../../../core/widgets/galeria_imagens_page.dart';
-import '../../../mapa/data/datasources/mapas_do_projeto.dart' show locAtual;
-import '../../../mapa/presentation/widgets/mini_mapa.dart';
-import '../../../../app/dependencias.dart';
-import '../../data/datasources/carimbo_service.dart';
 
-class CameraPage extends StatefulWidget {
+import '../../../../app/composicao/fabrica_de_view_models.dart';
+import '../../../../core/widgets/galeria_imagens_page.dart';
+import '../../data/datasources/gravacao_da_foto.dart';
+import '../viewmodels/camera_view_model.dart';
+import '../widgets/controles_da_camera.dart';
+import '../widgets/mini_mapa_da_foto.dart';
+
+class CameraPage extends StatelessWidget {
   final List<CameraDescription> cameras;
 
   // Registro dono das fotos. Sem ele, [aoSalvarFoto] decide onde guardar.
   final int? registroId;
 
   // Destino da foto já carimbada, no lugar do registro (ex.: paralisação).
-  final Future<void> Function(String caminho, PosicaoGps posicao)? aoSalvarFoto;
+  final SalvarFoto? aoSalvarFoto;
 
   final String trecho;
   final String kmtrecho;
@@ -50,10 +47,41 @@ class CameraPage extends StatefulWidget {
   }) : assert(registroId != null || aoSalvarFoto != null);
 
   @override
-  State<CameraPage> createState() => _CameraPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) => context.read<FabricaDeViewModels>().camera(
+            registroId: registroId,
+            aoSalvarFoto: aoSalvarFoto,
+            textos: TextosDoCarimbo(
+              trecho: trecho,
+              kmtrecho: kmtrecho,
+              estacaInicial: estacaInicial,
+              estacaFinal: estacaFinal,
+              via: via,
+              descricao: descricao,
+              servNotavel: servNotavel,
+              servNotavelDetalhes: servNotavelDetalhes,
+            ),
+          ),
+      child: CameraView(cameras: cameras, descricao: descricao),
+    );
+  }
 }
 
-class _CameraPageState extends State<CameraPage> {
+class CameraView extends StatefulWidget {
+  final List<CameraDescription> cameras;
+
+  // Título da galeria das fotos já tiradas.
+  final String descricao;
+
+  const CameraView({super.key, required this.cameras, required this.descricao});
+
+  @override
+  State<CameraView> createState() => _CameraViewState();
+}
+
+class _CameraViewState extends State<CameraView> {
+  late final _vm = context.read<CameraViewModel>();
   late CameraController _controller;
   late Future<void> _initFuture;
   int _cameraIndex = 0;
@@ -62,10 +90,7 @@ class _CameraPageState extends State<CameraPage> {
   double _minZoom = 1.0;
   double _maxZoom = 1.0;
   double _baseZoom = 1.0;
-  String? _ultimaFoto;
-  final List<String> _fotos = [];
-  bool _processando = false;
-  final GlobalKey _minimapKey = GlobalKey();
+  final _miniMapa = MiniMapaDaFoto();
 
   // Rotação dos ícones detectada pelo acelerômetro (0.25 = 90°, -0.25 = -90°).
   double _iconTurns = 0.0;
@@ -113,7 +138,8 @@ class _CameraPageState extends State<CameraPage> {
 
   Future<void> _inicializarCamera(int index) async {
     // 1080p: a original fica guardada e é a que o painel mostra sem carimbo.
-    final controller = CameraController(widget.cameras[index], ResolutionPreset.veryHigh);
+    final controller =
+        CameraController(widget.cameras[index], ResolutionPreset.veryHigh);
     _controller = controller;
     _initFuture = controller.initialize();
     await _initFuture;
@@ -156,98 +182,64 @@ class _CameraPageState extends State<CameraPage> {
   // Só fotografa com o celular na horizontal (pelo acelerômetro).
   bool get _emPaisagem => _iconTurns == 0.25 || _iconTurns == -0.25;
 
+  // Rotação do ícone → DeviceOrientation, para o EXIF da foto sair certo.
+  DeviceOrientation _turnsParaOrientacao(double turns) {
+    if (turns == 0.25) return DeviceOrientation.landscapeLeft;
+    if (turns == -0.25) return DeviceOrientation.landscapeRight;
+    if (turns == 0.5) return DeviceOrientation.portraitDown;
+    return DeviceOrientation.portraitUp;
+  }
+
+  Future<void> _tirarFoto() async {
+    if (!_emPaisagem) return;
+    await _vm.fotografar(
+      capturar: () async {
+        await _initFuture;
+        return (await _controller.takePicture()).path;
+      },
+      capturarMiniMapa: _miniMapa.capturar,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<CameraViewModel>();
     return Scaffold(
       backgroundColor: Colors.black,
       body: FutureBuilder<void>(
         future: _initFuture,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.done) {
-            return Stack(
-              children: [
-                // Minimapa fora da tela: é capturado, mas nunca aparece.
-                Positioned(
-                  left: -300,
-                  top: -300,
-                  child: SizedBox(
-                    width: 256,
-                    height: 256,
-                    child: RepaintBoundary(
-                      key: _minimapKey,
-                      child: criarWidgetMiniMapa(locAtual),
-                    ),
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return Stack(
+            children: [
+              // Minimapa fora da tela: é capturado, mas nunca aparece.
+              _miniMapa.foraDaTela(vm.centroDoMiniMapa),
+              _buildPreview(),
+              ControlesDaCamera(
+                giro: _iconTurns,
+                iconeDoFlash: _flashIcon,
+                aoTrocarFlash: _toggleFlash,
+                aoTrocarCamera:
+                    widget.cameras.length > 1 ? _trocarCamera : null,
+                emPaisagem: _emPaisagem,
+                processando: vm.processando,
+                ultimaFoto: vm.ultimaFoto,
+                aoFotografar: _tirarFoto,
+                aoVerFotos: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => GaleriaImagensPage(
+                        fotos: vm.fotos, descricao: widget.descricao),
                   ),
                 ),
-                _buildPreview(),
-                _buildControles(context),
-                if (_fotosProcessandoEmFundo > 0) _buildIndicadorFundo(),
-                // Bloqueia os controles enquanto a foto é capturada.
-                if (_processando) _buildOverlayProcessando(),
-              ],
-            );
-          }
-          return const Center(child: CircularProgressIndicator());
-        },
-      ),
-    );
-  }
-
-  // Selo no topo enquanto há fotos sendo carimbadas em segundo plano.
-  Widget _buildIndicadorFundo() {
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(20),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _fotosProcessandoEmFundo == 1
-                        ? 'Processando 1 foto…'
-                        : 'Processando $_fotosProcessandoEmFundo fotos…',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOverlayProcessando() {
-    return Positioned.fill(
-      child: AbsorbPointer(
-        child: Container(
-          color: const ui.Color.fromARGB(110, 0, 0, 0),
-          alignment: Alignment.center,
-          child: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(color: Colors.white),
-              SizedBox(height: 16),
+              if (vm.processandoEmFundo > 0)
+                SeloDeFotosEmFundo(quantidade: vm.processandoEmFundo),
+              if (vm.processando) const CamadaDeCaptura(),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -274,304 +266,5 @@ class _CameraPageState extends State<CameraPage> {
         ),
       ),
     );
-  }
-
-  Widget _buildControles(BuildContext context) {
-    return Column(
-      children: [
-        SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _botaoIcone(_flashIcon, _toggleFlash),
-                if (widget.cameras.length > 1)
-                  _botaoIcone(Icons.cameraswitch, _trocarCamera),
-              ],
-            ),
-          ),
-        ),
-        const Spacer(),
-        if (!_emPaisagem) _avisoGirarCelular(),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _buildMiniatura(context),
-                _buildBotaoCaptura(),
-                const SizedBox(width: 88),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _avisoGirarCelular() {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.black54,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.screen_rotation, color: Colors.white, size: 20),
-            SizedBox(width: 8),
-            Text('Gire o celular na horizontal para fotografar',
-                style: TextStyle(color: Colors.white, fontSize: 13)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _botaoIcone(IconData icon, VoidCallback onPressed) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.black45,
-        shape: BoxShape.circle,
-      ),
-      child: IconButton(
-        icon: AnimatedRotation(
-          turns: _iconTurns,
-          duration: const Duration(milliseconds: 300),
-          child: Icon(icon, color: Colors.white, size: 28),
-        ),
-        onPressed: onPressed,
-      ),
-    );
-  }
-
-  Widget _buildBotaoCaptura() {
-    final habilitado = !_processando && _emPaisagem;
-    return GestureDetector(
-      onTap: habilitado ? _tirarFoto : null,
-      child: Container(
-        width: 72,
-        height: 72,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 4),
-          color: Colors.white.withValues(alpha: _emPaisagem ? 0.15 : 0.05),
-        ),
-        child: _processando
-            ? const Padding(
-                padding: EdgeInsets.all(16),
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                  strokeWidth: 3,
-                ),
-              )
-            : Icon(Icons.circle, color: Colors.white.withValues(alpha: _emPaisagem ? 1 : 0.3), size: 52),
-      ),
-    );
-  }
-
-  Widget _buildMiniatura(BuildContext context) {
-    if (_ultimaFoto == null) return const SizedBox(width: 88);
-    return GestureDetector(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => GaleriaImagensPage(fotos: _fotos, descricao: widget.descricao)),
-      ),
-      child: Container(
-        width: 56,
-        height: 56,
-        margin: const EdgeInsets.only(right: 32),
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.white, width: 2),
-          borderRadius: BorderRadius.circular(8),
-          image: DecorationImage(
-            image: FileImage(File(_ultimaFoto!)),
-            fit: BoxFit.cover,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Rotação do ícone → DeviceOrientation, para o EXIF da foto sair certo.
-  DeviceOrientation _turnsParaOrientacao(double turns) {
-    if (turns == 0.25)  return DeviceOrientation.landscapeLeft;
-    if (turns == -0.25) return DeviceOrientation.landscapeRight;
-    if (turns == 0.5)   return DeviceOrientation.portraitDown;
-    return DeviceOrientation.portraitUp;
-  }
-
-  // Depois da 1ª foto os tiles já estão carregados: não espera de novo.
-  bool _minimapJaCarregouUmaVez = false;
-
-  // pixelRatio mínimo para o minimapa não sair borrado na foto (25% de folga).
-  double _pixelRatioMinimapaPara(List<int> dims) {
-    final menor = dims[0] < dims[1] ? dims[0] : dims[1];
-    // 0.36 = mesma fração usada pro mapaSize em camera_service.dart.
-    final targetPx = menor * 0.36;
-    return ((targetPx / 256) * 1.25).clamp(3.0, 10.0);
-  }
-
-  Future<Uint8List?> _capturarMiniMapa(Future<List<int>> dimsFuture) async {
-    final sw = Stopwatch()..start();
-    try {
-      // Tiles já no cache: espera só alguns frames para desenhar.
-      final espera = _minimapJaCarregouUmaVez
-          ? const Duration(milliseconds: 50)
-          : const Duration(milliseconds: 250);
-      // Em paralelo com a espera dos tiles.
-      final esperaResultados = await Future.wait([
-        Future.delayed(espera),
-        dimsFuture,
-      ]);
-      final dims = esperaResultados[1] as List<int>;
-      _minimapJaCarregouUmaVez = true;
-      debugPrint('[timing] minimap: espera tiles+dims = ${sw.elapsedMilliseconds}ms');
-      sw.reset();
-      final boundary = _minimapKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return null;
-      final pixelRatio = _pixelRatioMinimapaPara(dims);
-      final ui.Image img = await boundary.toImage(pixelRatio: pixelRatio);
-      debugPrint('[timing] minimap: toImage (pixelRatio=${pixelRatio.toStringAsFixed(1)}) = ${sw.elapsedMilliseconds}ms');
-      sw.reset();
-      final ByteData? bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-      img.dispose();
-      debugPrint('[timing] minimap: toByteData(png) = ${sw.elapsedMilliseconds}ms');
-      return bytes?.buffer.asUint8List();
-    } catch (e) {
-      debugPrint('[minimap] captura falhou: $e');
-      return null;
-    }
-  }
-
-  // Tira a foto do cache (que o Android limpa) antes de gravar o caminho.
-  Future<String> _moverParaPastaPermanente(String caminhoTemporario) async {
-    final docs = await getApplicationDocumentsDirectory();
-    final pastaFotos = Directory(p.join(docs.path, 'fotos'));
-    if (!await pastaFotos.exists()) {
-      await pastaFotos.create(recursive: true);
-    }
-    final destino = p.join(pastaFotos.path, p.basename(caminhoTemporario));
-    final arquivoFinal = await File(caminhoTemporario).copy(destino);
-    await File(caminhoTemporario).delete();
-    return arquivoFinal.path;
-  }
-
-  // Fotos cujo carimbo/gravação ainda estão rodando na fila do isolate.
-  int _fotosProcessandoEmFundo = 0;
-
-  Future<void> _tirarFoto() async {
-    if (!_emPaisagem) return;
-    final sw = Stopwatch()..start();
-    try {
-      setState(() => _processando = true);
-      await _initFuture;
-      final image = await _controller.takePicture();
-      // Hora do carimbo e do registro da foto (a mesma ao refazer o carimbo).
-      final momento = DateTime.now();
-      debugPrint('[timing] takePicture = ${sw.elapsedMilliseconds}ms');
-      sw.reset();
-      // Lida uma vez só: serve ao minimapa e ao processarFoto.
-      final dimsFuture = dimensoesImagem(image.path);
-      // Prepara logo e fonte no isolate, em paralelo com GPS e minimapa.
-      unawaited(dimsFuture.then(aquecerCachesParaFoto));
-      // GPS e minimapa em paralelo.
-      final resultados = await Future.wait([
-        pegarLocalizacao(),
-        _capturarMiniMapa(dimsFuture),
-      ]);
-      final posicao = resultados[0] as PosicaoGps;
-      final minimap = resultados[1] as Uint8List?;
-      final dims = await dimsFuture;
-      debugPrint('[timing] localizacao+minimap (paralelo) = ${sw.elapsedMilliseconds}ms');
-
-      // O resto roda em segundo plano, na ordem; a câmera já libera para a
-      // próxima foto.
-      setState(() => _fotosProcessandoEmFundo++);
-      unawaited(
-          _finalizarFotoEmFundo(image.path, posicao, minimap, dims, momento));
-    } catch (e) {
-      debugPrint('Erro ao tirar foto: $e');
-    } finally {
-      if (mounted) setState(() => _processando = false);
-    }
-  }
-
-  Future<void> _finalizarFotoEmFundo(
-    String caminhoTemporario,
-    PosicaoGps posicao,
-    Uint8List? minimap,
-    List<int> dims,
-    DateTime momento,
-  ) async {
-    final sw = Stopwatch()..start();
-    try {
-      // Foto de registro guarda a original e o minimapa: o carimbo pode ser
-      // refeito se o registro for editado. A de paralisação é carimbada por
-      // cima, como sempre foi.
-      final salvar = widget.aoSalvarFoto;
-      final arquivos = salvar == null
-          ? await ArquivosDaFoto.para(p.basename(caminhoTemporario))
-          : null;
-      if (arquivos != null) {
-        await File(caminhoTemporario).copy(arquivos.original);
-        if (minimap != null) await File(arquivos.minimapa).writeAsBytes(minimap);
-      }
-
-      await processarFoto(
-        arquivos?.original ?? caminhoTemporario,
-        posicao.latitude,
-        posicao.longitude,
-        widget.trecho,
-        widget.kmtrecho,
-        widget.estacaInicial,
-        widget.estacaFinal,
-        widget.via,
-        widget.descricao,
-        widget.servNotavel,
-        widget.servNotavelDetalhes,
-
-        minimapBytes: minimap,
-        dimsConhecidas: dims,
-        destino: arquivos?.carimbada,
-        momento: momento,
-      );
-
-      final String caminhoFinal;
-      if (arquivos != null) {
-        await File(caminhoTemporario).delete();
-        caminhoFinal = arquivos.carimbada;
-      } else {
-        caminhoFinal = await _moverParaPastaPermanente(caminhoTemporario);
-      }
-      // Só grava no banco com o carimbo pronto: nada vê foto pela metade.
-      if (salvar != null) {
-        await salvar(caminhoFinal, posicao);
-      } else {
-        await Dependencias.registros.adicionarFoto(
-          registroId: widget.registroId!,
-          caminhoArquivo: caminhoFinal,
-          latitude: posicao.latitude,
-          longitude: posicao.longitude,
-          caminhoOriginal: arquivos!.original,
-          caminhoMinimapa: minimap == null ? '' : arquivos.minimapa,
-          criadoEm: momento,
-        );
-      }
-      debugPrint('[timing] foto finalizada em fundo = ${sw.elapsedMilliseconds}ms');
-      _fotos.add(caminhoFinal);
-      if (mounted) setState(() => _ultimaFoto = caminhoFinal);
-    } catch (e) {
-      debugPrint('Falha ao finalizar foto em segundo plano: $e');
-    } finally {
-      _fotosProcessandoEmFundo--;
-      if (mounted) setState(() {});
-    }
   }
 }

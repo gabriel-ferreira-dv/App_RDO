@@ -7,7 +7,7 @@ import '../features/privacidade/presentation/pages/privacidade_page.dart';
 
 // Abertura das telas: só navega. Quem chama não precisa saber como a tela é
 // montada. O builder de uma rota pode rodar de novo, então ele não cria
-// ViewModel: cada tela cria o seu no State, uma vez só.
+// ViewModel: cada tela cria o seu no ChangeNotifierProvider, uma vez só.
 abstract final class Rotas {
   static Future<void> avisoDePrivacidade(
     BuildContext context, {

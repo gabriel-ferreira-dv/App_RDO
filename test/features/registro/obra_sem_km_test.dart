@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:namer_app/core/dados_remotos.dart';
 import 'package:namer_app/core/obra/config_da_obra.dart';
+import 'package:namer_app/core/obra/obra_atual.dart';
 import 'package:namer_app/core/utils/utm.dart';
 import 'package:namer_app/features/registro/domain/entities/registro.dart';
 import 'package:namer_app/features/registro/presentation/viewmodels/formulario_de_registro.dart';
+import 'package:namer_app/features/registro/data/datasources/csv_dados_datasource.dart';
 import 'package:namer_app/features/registro/data/datasources/estaqueamento_service.dart';
 import 'package:namer_app/features/registro/data/repositories/catalogo_da_obra_csv.dart';
 import 'package:namer_app/features/registro/domain/entities/estaca_do_projeto.dart';
@@ -24,8 +27,6 @@ const _e62 = EstacaDoProjeto(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  tearDown(() => definirObraAtual(configPadrao));
-
   group('configuração', () {
     test('sem a chave, a obra usa KM', () {
       final config = ConfigDaObra.deJson(const {});
@@ -46,21 +47,20 @@ void main() {
     });
 
     test('obra sem KM não pede KM em trecho nenhum', () {
-      definirObraAtual(_obraSemKm);
-      expect(trechoTemKm(null), isFalse);
-      expect(trechoTemKm('D2'), isFalse);
+      expect(_obraSemKm.trechoTemKm(null), isFalse);
+      expect(_obraSemKm.trechoTemKm('D2'), isFalse);
     });
 
     test('obra com KM pode ter trechos sem KM', () {
-      definirObraAtual(const ConfigDaObra(
-          zonaUtm: ZonaUtm(24), trechosSemKm: ['Trecho Novo']));
-      expect(trechoTemKm('D2'), isTrue);
-      expect(trechoTemKm('trecho  novo'), isFalse);
+      const obra =
+          ConfigDaObra(zonaUtm: ZonaUtm(24), trechosSemKm: ['Trecho Novo']);
+      expect(obra.trechoTemKm('D2'), isTrue);
+      expect(obra.trechoTemKm('trecho  novo'), isFalse);
     });
 
     test('a obra 010152 continua pedindo KM', () {
-      expect(trechoTemKm('C1'), isTrue);
-      expect(trechoTemKm(null), isTrue);
+      expect(configPadrao.trechoTemKm('C1'), isTrue);
+      expect(configPadrao.trechoTemKm(null), isTrue);
     });
   });
 
@@ -83,13 +83,15 @@ void main() {
     // Planilhas e estacas de verdade (as do APK): é a obra sem KM que está
     // sendo testada.
     setUp(() {
-      definirObraAtual(_obraSemKm);
+      final obra = ObraAtual(_obraSemKm);
+      final planilhas = PlanilhasDaObra(DadosRemotos());
       f = FormularioDeRegistro(
-        catalogo: const CatalogoDaObraCsv(),
-        estacas: EstaqueamentoService.instancia,
+        catalogo: CatalogoDaObraCsv(planilhas),
+        estacas: EstaqueamentoService(obra, planilhas),
         localizacao: LocalizacaoFalsa(),
         registros: RegistrosFalsos(),
         ditado: DitadoFalso(),
+        obra: obra,
       );
     });
     tearDown(() => f.dispose());
@@ -147,10 +149,9 @@ void main() {
   });
 
   group('edição', () {
-    setUp(() => definirObraAtual(_obraSemKm));
-
     test('não pede KM e grava o KM em branco', () {
       final r = montarCamposCorrigidos(
+        obra: _obraSemKm,
         trecho: 'D2',
         km: null,
         via: null,

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:namer_app/core/obra/dia_de_trabalho.dart';
-import 'package:namer_app/features/auth/models/usuario.dart';
 import 'package:namer_app/features/paralisacao/domain/usecases/carregar_paralisacoes_do_dia.dart';
 import 'package:namer_app/features/paralisacao/domain/usecases/retomar_servico.dart';
 import 'package:namer_app/features/paralisacao/domain/usecases/salvar_paralisacao.dart';
@@ -13,6 +12,7 @@ import 'package:namer_app/features/paralisacao/presentation/viewmodels/paralisac
 import 'package:namer_app/features/paralisacao/presentation/viewmodels/paralisacoes_view_model.dart';
 import 'package:namer_app/features/paralisacao/presentation/widgets/paralisacoes_do_dia.dart';
 
+import '../../support/com_provedores.dart';
 import 'fakes.dart';
 
 ParalisacoesDoDiaViewModel _doDia(RepositorioFalso repositorio,
@@ -285,9 +285,6 @@ void main() {
   });
 
   group('Telas', () {
-    final usuario = Usuario(
-        id: 1, nome: 'Ana', email: 'ana@cbm.com', senhaHash: '', criadoEm: '');
-
     testWidgets('cartão: parado agora → "Retomar serviço" avisa e some',
         (tester) async {
       final repositorio = RepositorioFalso();
@@ -296,8 +293,8 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
-          body: ParalisacoesDoDia(
-              usuario: usuario, viewModel: _doDia(repositorio)),
+          body: comViewModel(
+              _doDia(repositorio)..carregar(), const ParalisacoesDoDiaView()),
         ),
       ));
       await tester.pumpAndSettle();
@@ -318,7 +315,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       final repositorio = RepositorioFalso();
-      final vm = _formulario(repositorio);
+      final vm = _formulario(repositorio)..iniciar();
       bool? fechouCom;
       await tester.pumpWidget(MaterialApp(
         home: Builder(
@@ -326,7 +323,8 @@ void main() {
             body: TextButton(
               onPressed: () async => fechouCom = await Navigator.of(context)
                   .push<bool>(MaterialPageRoute(
-                      builder: (_) => _telaDoFormulario(vm))),
+                      builder: (_) =>
+                          comViewModel(vm, const ParalisacaoFormView()))),
               child: const Text('abrir'),
             ),
           ),
@@ -361,26 +359,35 @@ void main() {
       addTearDown(tester.view.reset);
 
       final repositorio = RepositorioFalso();
+      final fabrica = FabricaDeTeste(
+          formularioDeParalisacao: () => _formulario(repositorio));
       final redesenhar = ValueNotifier(0);
       addTearDown(redesenhar.dispose);
       var montagens = 0;
       bool? fechouCom;
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () async => fechouCom = await Navigator.of(context)
-                  .push<bool>(MaterialPageRoute(
-                builder: (_) => ValueListenableBuilder(
-                  valueListenable: redesenhar,
-                  // Como o builder antigo da rota: um ViewModel a cada vez.
-                  builder: (_, __, ___) {
-                    montagens++;
-                    return _telaDoFormulario(_formulario(repositorio));
-                  },
-                ),
-              )),
-              child: const Text('abrir'),
+      await tester.pumpWidget(comFabrica(
+        fabrica,
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async => fechouCom =
+                    await Navigator.of(context).push<bool>(MaterialPageRoute(
+                  builder: (_) => ValueListenableBuilder(
+                    valueListenable: redesenhar,
+                    // Uma tela nova a cada vez, como o builder da rota.
+                    builder: (_, __, ___) {
+                      montagens++;
+                      return ParalisacaoFormPage(
+                        usuarioId: 1,
+                        dia: DateTime(2026, 9, 24),
+                        noturno: false,
+                      );
+                    },
+                  ),
+                )),
+                child: const Text('abrir'),
+              ),
             ),
           ),
         ),
@@ -393,6 +400,7 @@ void main() {
       redesenhar.value++;
       await tester.pumpAndSettle();
       expect(montagens, 2);
+      expect(fabrica.criados, 1);
       expect(
           tester
               .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Chuva'))
@@ -406,10 +414,3 @@ void main() {
     });
   });
 }
-
-Widget _telaDoFormulario(ParalisacaoFormViewModel vm) => ParalisacaoFormPage(
-      usuarioId: 1,
-      dia: DateTime(2026, 9, 24),
-      noturno: false,
-      viewModel: vm,
-    );

@@ -14,9 +14,6 @@ class MensagemDoGestor {
 // Mensagens do gestor pela tabela `mensagens` (destinatário vazio = todos),
 // buscadas ao abrir o app.
 class MensagensService {
-  MensagensService._interno();
-  static final MensagensService instancia = MensagensService._interno();
-
   static const _chaveUltimaLida = 'ultima_mensagem_lida';
 
   // Mensagens ainda não vistas neste aparelho; vazio sem internet.

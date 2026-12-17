@@ -24,9 +24,11 @@ abstract interface class ParalisacaoLocalDataSource {
 }
 
 class ParalisacaoSqflite implements ParalisacaoLocalDataSource {
-  const ParalisacaoSqflite();
+  const ParalisacaoSqflite(this._banco);
 
-  Future<Database> get _db => DbHelper.instancia.database;
+  final DbHelper _banco;
+
+  Future<Database> get _db => _banco.database;
 
   @override
   Future<int> inserir(Map<String, Object?> dados) async =>

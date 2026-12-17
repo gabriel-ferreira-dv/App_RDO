@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -32,13 +34,17 @@ void main() {
     final bytesDaOriginal = original.readAsBytesSync();
     final destino = '${pasta.path}/carimbada.jpg';
 
+    // Bloco branco no lugar do texto: o desenho dele tem teste próprio
+    // (texto_do_carimbo_test.dart).
+    const largura = 120, altura = 40;
     editarImagemParaTeste(EditarParams(
       original.path,
       File('assets/logo.png').readAsBytesSync(),
-      File('assets/fonts/custom_pt_14.zip').readAsBytesSync(),
-      -19.9, -40.4,
-      'C1', '225', '1115', '1120', 'Via 02 Norte', 'aterro na saia',
-      'COMPACTAÇÃO DE ATERRO', '', '24/09/2026 13:10', 14,
+      texto: TransferableTypedData.fromList(
+          [Uint8List(largura * altura * 4)..fillRange(0, largura * altura * 4, 255)]),
+      textoLargura: largura,
+      textoAltura: altura,
+      textoFolga: 0,
       destino: destino,
     ));
 
@@ -47,18 +53,46 @@ void main() {
     expect([carimbada.width, carimbada.height], [640, 360]);
     expect(_pixelsBrancosEmbaixoADireita(img.decodeJpg(bytesDaOriginal)!), 0);
     expect(_pixelsBrancosEmbaixoADireita(carimbada), greaterThan(0));
+
+    // O texto encosta no canto inferior direito, a uma margem das bordas.
+    final margem = MedidasDoCarimbo.da(640, 360, comMinimapa: false).margem;
+    final dentro = carimbada.getPixel(640 - margem - 3, 360 - margem - 3);
+    final fora = carimbada.getPixel(640 - margem + 2, 360 - margem + 2);
+    expect(dentro.r, greaterThan(200));
+    expect(fora.r, lessThan(160));
   });
 
-  test('a fonte do carimbo acompanha a resolução da foto', () {
-    expect(fonteParaFoto([1920, 1080]), 40);
-    expect(fonteParaFoto([1080, 1920]), 40);
-    expect(fonteParaFoto([1280, 720]), 28);
-    expect(fonteParaFoto([640, 360]), 14);
-    expect(fonteParaFoto([200, 100]), 10);
-    for (final t in tamanhosDaFonte) {
-      expect(File('assets/fonts/custom_pt_$t.zip').existsSync(), isTrue,
-          reason: 'falta a fonte de $t px');
+  test('a letra do carimbo acompanha a resolução da foto', () {
+    expect(MedidasDoCarimbo.da(1920, 1080, comMinimapa: false).fonte,
+        closeTo(43.2, 0.01));
+    expect(MedidasDoCarimbo.da(1080, 1920, comMinimapa: false).fonte,
+        closeTo(43.2, 0.01));
+    expect(MedidasDoCarimbo.da(4000, 3000, comMinimapa: false).fonte,
+        closeTo(120, 0.01));
+    expect(File('assets/fonts/roboto_bold.ttf').existsSync(), isTrue);
+  });
+
+  test('o texto vai no máximo até o meio da foto e não cobre o minimapa', () {
+    for (final (w, h) in [(1920, 1080), (1080, 1920), (4000, 3000), (640, 360)]) {
+      for (final comMinimapa in [false, true]) {
+        final m = MedidasDoCarimbo.da(w, h, comMinimapa: comMinimapa);
+        final direita = w - m.margem;
+        expect(m.larguraDoTexto, lessThanOrEqualTo(direita - (w / 2).round()));
+        if (comMinimapa) {
+          expect(direita - m.larguraDoTexto,
+              greaterThanOrEqualTo(m.margem + m.moldura),
+              reason: '$w x $h: texto em cima do minimapa');
+        }
+      }
     }
+  });
+
+  test('foto com EXIF de girada troca largura e altura', () {
+    final girada = img.Image(width: 64, height: 32)..exif.imageIfd.orientation = 6;
+    expect(dimensoesEmPe(img.encodeJpg(girada), [64, 32]), [32, 64]);
+    expect(dimensoesEmPe(img.encodeJpg(img.Image(width: 64, height: 32)), [64, 32]),
+        [64, 32]);
+    expect(dimensoesEmPe(null, [64, 32]), [64, 32]);
   });
 
   test('a hora do carimbo sai no formato de sempre', () {

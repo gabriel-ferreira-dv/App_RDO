@@ -4,9 +4,6 @@ import 'package:sqflite/sqflite.dart';
 
 // Acesso único ao SQLite local (uma conexão só).
 class DbHelper {
-  DbHelper._interno();
-  static final DbHelper instancia = DbHelper._interno();
-
   Database? _db;
 
   Future<Database> get database async {

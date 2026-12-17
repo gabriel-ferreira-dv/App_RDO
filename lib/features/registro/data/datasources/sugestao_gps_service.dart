@@ -2,6 +2,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/localizacao_service.dart';
+import '../../../../core/obra/obra_atual.dart';
 import '../../../../core/utils/utm.dart';
 import '../../domain/entities/sugestao_gps.dart';
 import '../../domain/regras/vias_estaqueamento.dart';
@@ -36,8 +37,13 @@ double corrigirEscalaUtm(double valor, double maximoExclusivo) {
 }
 
 class SugestaoGpsService implements LocalizacaoNaObra {
-  SugestaoGpsService._interno();
-  static final SugestaoGpsService instancia = SugestaoGpsService._interno();
+  SugestaoGpsService(
+      this._estacas, this._localizacao, this._obra, this._planilhas);
+
+  final EstaqueamentoService _estacas;
+  final LocalizacaoService _localizacao;
+  final ObraAtual _obra;
+  final PlanilhasDaObra _planilhas;
 
   static const double distanciaMaximaMetros = 500;
 
@@ -45,12 +51,12 @@ class SugestaoGpsService implements LocalizacaoNaObra {
 
   void limparCache() {
     _cacheCoordenadas = null;
-    EstaqueamentoService.instancia.limparCache();
+    _estacas.limparCache();
   }
 
   Future<List<EstacaCoordenada>> carregarCoordenadas() async {
     if (_cacheCoordenadas != null) return _cacheCoordenadas!;
-    final linhas = await lerDadosCsv(caminhoCSVestacasCoords);
+    final linhas = await _planilhas.ler(caminhoCSVestacasCoords);
     final estacas = <EstacaCoordenada>[];
     for (final linha in linhas) {
       if (linha.length < 4) continue;
@@ -69,8 +75,8 @@ class SugestaoGpsService implements LocalizacaoNaObra {
   }
 
   // Mesma posição filtrada do mapa e do carimbo.
-  Future<PosicaoGps?> _obterPosicao() => LocalizacaoService.instancia
-      .posicaoConfiavel(espera: const Duration(seconds: 10));
+  Future<PosicaoGps?> _obterPosicao() =>
+      _localizacao.posicaoConfiavel(espera: const Duration(seconds: 10));
 
   @override
   Future<ResultadoSugestaoGps> sugerir() async {
@@ -112,7 +118,8 @@ class SugestaoGpsService implements LocalizacaoNaObra {
       );
     }
 
-    final utm = latLngParaUtm(posicao);
+    final obra = _obra.config;
+    final utm = latLngParaUtm(posicao, zona: obra.zonaUtm);
     final candidatas = estacasPorDistancia(utm.x, utm.y, estacas);
     if (candidatas.first.distanciaMetros > distanciaMaximaMetros) {
       return ResultadoSugestaoGps.falha(
@@ -124,12 +131,12 @@ class SugestaoGpsService implements LocalizacaoNaObra {
     // No C1 a via sai da série da estaca.
     final pistaDupla = <String>{
       for (final e in estacas)
-        if (estacaDaSerieSul(int.tryParse(numeroDaEstaca(e.estaca)) ?? 0))
+        if (obra.estacaDaSerieSul(int.tryParse(numeroDaEstaca(e.estaca)) ?? 0))
           e.trecho,
     };
 
     // A mais próxima pode não estar no KMxEst: tenta as seguintes no raio.
-    final tabela = await EstaqueamentoService.instancia.porNumero();
+    final tabela = await _estacas.porNumero();
     for (final candidata in candidatas) {
       if (candidata.distanciaMetros > distanciaMaximaMetros) break;
       final numero = numeroDaEstaca(candidata.estaca.estaca);
@@ -142,7 +149,7 @@ class SugestaoGpsService implements LocalizacaoNaObra {
         estaca: info.rotulo,
         distanciaMetros: candidata.distanciaMetros,
         via: info.via ??
-            viaDaEstaca(
+            obra.viaDaEstaca(
               int.tryParse(numero) ?? 0,
               pistaDupla: pistaDupla.contains(candidata.estaca.trecho),
             ),

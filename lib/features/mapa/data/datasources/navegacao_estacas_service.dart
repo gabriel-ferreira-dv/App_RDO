@@ -1,3 +1,4 @@
+import '../../../../core/obra/obra_atual.dart';
 import '../../../../core/utils/utm.dart';
 import '../../../registro/data/datasources/estaqueamento_service.dart';
 import '../../../registro/data/datasources/sugestao_gps_service.dart';
@@ -7,9 +8,11 @@ import '../../domain/repositories/navegacao_estacas_repository.dart';
 
 // Navegação do mapa (trecho → KM → estaca): só estacas com coordenada e KM.
 class NavegacaoEstacasService implements NavegacaoEstacasRepository {
-  NavegacaoEstacasService._interno();
-  static final NavegacaoEstacasService instancia =
-      NavegacaoEstacasService._interno();
+  NavegacaoEstacasService(this._estacas, this._sugestaoGps, this._obra);
+
+  final EstaqueamentoService _estacas;
+  final SugestaoGpsService _sugestaoGps;
+  final ObraAtual _obra;
 
   List<EstacaNavegavel>? _cache;
 
@@ -19,8 +22,9 @@ class NavegacaoEstacasService implements NavegacaoEstacasRepository {
   Future<List<EstacaNavegavel>> _todas() async {
     if (_cache != null) return _cache!;
 
-    final coordenadas = await SugestaoGpsService.instancia.carregarCoordenadas();
-    final kmPorEstaca = await EstaqueamentoService.instancia.porNumero();
+    final coordenadas = await _sugestaoGps.carregarCoordenadas();
+    final kmPorEstaca = await _estacas.porNumero();
+    final zona = _obra.config.zonaUtm;
 
     final navegaveis = <EstacaNavegavel>[];
     for (final coord in coordenadas) {
@@ -33,7 +37,7 @@ class NavegacaoEstacasService implements NavegacaoEstacasRepository {
         km: info.km,
         rotulo: info.rotulo,
         numero: int.parse(numero),
-        ponto: utmParaLatLng(coord.e, coord.n),
+        ponto: utmParaLatLng(coord.e, coord.n, zona: zona),
         via: info.via,
       ));
     }

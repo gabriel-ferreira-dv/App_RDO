@@ -8,13 +8,15 @@ import 'senha_local.dart';
 // Login online pelo Supabase (a recusa do servidor nunca cai para o local) e,
 // sem rede, pela cópia local da última senha que valeu online. Conta antiga
 // só-local é criada no servidor no primeiro login online.
-class AuthService {
-  AuthService._interno();
-  static final AuthService instancia = AuthService._interno();
+class AuthService extends ChangeNotifier {
+  AuthService(this._db);
+
+  final DbHelper _db;
 
   static const _chaveSessao = 'usuario_logado_id';
 
-  Usuario? usuarioLogado;
+  Usuario? _usuarioLogado;
+  Usuario? get usuarioLogado => _usuarioLogado;
 
   // O servidor não reconhece mais a sessão: matrícula e perfil param de
   // atualizar, e a tela pede novo login.
@@ -23,7 +25,19 @@ class AuthService {
   // A conta entrou com senha provisória (perfis_app.trocar_senha): o app
   // mostra a tela de nova senha no lugar da Home. Só é ligada com internet;
   // offline o app segue com a senha do aparelho.
-  final trocaDeSenhaPendente = ValueNotifier<bool>(false);
+  bool _trocaDeSenhaPendente = false;
+  bool get trocaDeSenhaPendente => _trocaDeSenhaPendente;
+
+  void _definirUsuario(Usuario? usuario) {
+    _usuarioLogado = usuario;
+    notifyListeners();
+  }
+
+  void _definirTrocaDeSenha(bool pendente) {
+    if (pendente == _trocaDeSenhaPendente) return;
+    _trocaDeSenhaPendente = pendente;
+    notifyListeners();
+  }
 
   // Cliente Supabase; null se o initialize falhou (o app segue local).
   SupabaseClient? get _supabase {
@@ -42,7 +56,7 @@ class AuthService {
   // Atualiza a cópia local do usuário mantendo o id (os registros apontam para ele).
   Future<Usuario> _salvarUsuarioLocal(String nome, String email, String senha,
       {String matricula = '', String perfil = ''}) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     // Cópia nova (sal novo) a cada login online: vale para o login offline.
     final hash = await copiaDaSenhaEmSegundoPlano(senha);
     final existente =
@@ -114,11 +128,11 @@ class AuthService {
         return atual;
       }
 
-      final db = await DbHelper.instancia.database;
+      final db = await _db.database;
       await db.update(
           'usuarios', {'matricula': matriculaFinal, 'perfil': perfil},
           where: 'id = ?', whereArgs: [atual.id]);
-      usuarioLogado = Usuario(
+      _definirUsuario(Usuario(
         id: atual.id,
         nome: atual.nome,
         email: atual.email,
@@ -126,7 +140,7 @@ class AuthService {
         matricula: matriculaFinal,
         perfil: perfil,
         criadoEm: atual.criadoEm,
-      );
+      ));
       sessaoPrecisaRenovar = false;
       return usuarioLogado;
     } on AuthException catch (e) {
@@ -150,7 +164,7 @@ class AuthService {
     final usuarioId = prefs.getInt(_chaveSessao);
     if (usuarioId == null) return null;
 
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     final resultado =
         await db.query('usuarios', where: 'id = ?', whereArgs: [usuarioId]);
     if (resultado.isEmpty) {
@@ -159,7 +173,7 @@ class AuthService {
       return null;
     }
 
-    usuarioLogado = Usuario.fromMap(resultado.first);
+    _definirUsuario(Usuario.fromMap(resultado.first));
     return usuarioLogado;
   }
 
@@ -186,8 +200,8 @@ class AuthService {
       return 'Cadastro requer internet — tente novamente conectado';
     }
 
-    usuarioLogado =
-        await _salvarUsuarioLocal(nome, email, senha, matricula: matricula);
+    _definirUsuario(
+        await _salvarUsuarioLocal(nome, email, senha, matricula: matricula));
     await _salvarSessao(usuarioLogado!.id!);
     return null;
   }
@@ -212,8 +226,8 @@ class AuthService {
                 '';
         final perfil =
             (resposta.user?.userMetadata?['perfil'] as String?)?.trim() ?? '';
-        usuarioLogado = await _salvarUsuarioLocal(nome, email, senha,
-            matricula: matricula, perfil: perfil);
+        _definirUsuario(await _salvarUsuarioLocal(nome, email, senha,
+            matricula: matricula, perfil: perfil));
         await _salvarSessao(usuarioLogado!.id!);
         sessaoPrecisaRenovar = false;
         await _verificarTrocaDeSenha(supabase);
@@ -249,7 +263,7 @@ class AuthService {
           .select('trocar_senha')
           .eq('user_id', userId)
           .maybeSingle();
-      trocaDeSenhaPendente.value = linha?['trocar_senha'] == true;
+      _definirTrocaDeSenha(linha?['trocar_senha'] == true);
     } catch (e) {
       debugPrint('Leitura de trocar_senha falhou: $e');
     }
@@ -289,7 +303,7 @@ class AuthService {
       return 'Não foi possível trocar a senha — verifique a internet e tente de novo';
     }
     _senhaJaDefinida = null;
-    trocaDeSenhaPendente.value = false;
+    _definirTrocaDeSenha(false);
     return null;
   }
 
@@ -298,10 +312,10 @@ class AuthService {
     final atual = usuarioLogado;
     if (atual?.id == null) return;
     final hash = await copiaDaSenhaEmSegundoPlano(senha);
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     await db.update('usuarios', {'senha_hash': hash},
         where: 'id = ?', whereArgs: [atual!.id]);
-    usuarioLogado = _comCopia(atual, hash);
+    _definirUsuario(_comCopia(atual, hash));
   }
 
   // Motivo curto da falha de rede, para a mensagem de login.
@@ -342,7 +356,7 @@ class AuthService {
 
   Future<String?> _loginLocal(String email, String senha,
       {String? motivoOnline}) async {
-    final db = await DbHelper.instancia.database;
+    final db = await _db.database;
     final resultado =
         await db.query('usuarios', where: 'email = ?', whereArgs: [email]);
     if (resultado.isEmpty) {
@@ -369,7 +383,7 @@ class AuthService {
       usuario = _comCopia(usuario, nova);
     }
 
-    usuarioLogado = usuario;
+    _definirUsuario(usuario);
     await _salvarSessao(usuario.id!);
     return null;
   }
@@ -379,7 +393,7 @@ class AuthService {
   // plano: quem já está logado quase nunca digita a senha de novo.
   Future<void> protegerCopiasAntigas() async {
     try {
-      final db = await DbHelper.instancia.database;
+      final db = await _db.database;
       final linhas = await db.query('usuarios', columns: ['id', 'senha_hash']);
       for (final linha in linhas) {
         final id = linha['id'] as int;
@@ -391,7 +405,7 @@ class AuthService {
             where: 'id = ? AND senha_hash = ?', whereArgs: [id, antiga]);
         final logado = usuarioLogado;
         if (trocadas > 0 && logado?.id == id) {
-          usuarioLogado = _comCopia(logado!, nova);
+          _definirUsuario(_comCopia(logado!, nova));
         }
       }
     } catch (e) {
@@ -428,9 +442,10 @@ class AuthService {
   }
 
   Future<void> logout() async {
-    usuarioLogado = null;
+    _usuarioLogado = null;
     sessaoPrecisaRenovar = false;
-    trocaDeSenhaPendente.value = false;
+    _trocaDeSenhaPendente = false;
+    notifyListeners();
     _senhaJaDefinida = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_chaveSessao);

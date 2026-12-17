@@ -1,53 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../domain/entities/aviso_de_privacidade.dart';
 import '../viewmodels/privacidade_view_model.dart';
 import '../widgets/aviso_indisponivel.dart';
 import '../widgets/barra_de_ciencia.dart';
 import '../widgets/texto_do_aviso.dart';
 
-// Tela do aviso de privacidade. Só desenha o estado do ViewModel e repassa
-// os toques; abra pela rota em app/rotas.dart. A tela é dona do ViewModel:
-// cria uma vez só, no State (o builder da rota pode rodar de novo), e o
-// descarta ao fechar.
-class PrivacidadePage extends StatefulWidget {
+// Tela do aviso de privacidade; abra pela rota em app/rotas.dart. A página
+// cria o ViewModel uma vez só, no ChangeNotifierProvider (o builder da rota
+// pode rodar de novo), e o Provider o descarta ao fechar.
+class PrivacidadePage extends StatelessWidget {
   // Quem lê; vazio antes do login.
   final String email;
 
   // Aviso novo que pede "Li e entendi"; null = só consulta.
   final AvisoDePrivacidade? avisoPendente;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final PrivacidadeViewModel? viewModel;
-
-  const PrivacidadePage({
-    super.key,
-    this.email = '',
-    this.avisoPendente,
-    this.viewModel,
-  });
+  const PrivacidadePage({super.key, this.email = '', this.avisoPendente});
 
   @override
-  State<PrivacidadePage> createState() => _PrivacidadePageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) => context
+          .read<FabricaDeViewModels>()
+          .privacidade(email: email, avisoPendente: avisoPendente)
+        ..carregar(),
+      child: const PrivacidadeView(),
+    );
+  }
 }
 
-class _PrivacidadePageState extends State<PrivacidadePage> {
-  late final PrivacidadeViewModel _vm = widget.viewModel ??
-      Dependencias.privacidade(
-          email: widget.email, avisoPendente: widget.avisoPendente);
+// Só desenha o estado do ViewModel e repassa os toques.
+class PrivacidadeView extends StatefulWidget {
+  const PrivacidadeView({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    _vm.carregar();
-  }
+  State<PrivacidadeView> createState() => _PrivacidadeViewState();
+}
 
-  @override
-  void dispose() {
-    _vm.dispose();
-    super.dispose();
-  }
+class _PrivacidadeViewState extends State<PrivacidadeView> {
+  late final _vm = context.read<PrivacidadeViewModel>();
 
   Future<void> _confirmar() async {
     if (await _vm.confirmar() && mounted) Navigator.of(context).pop();
@@ -55,27 +49,25 @@ class _PrivacidadePageState extends State<PrivacidadePage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) => PopScope(
-        canPop: !_vm.pedirCiencia,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Aviso de privacidade'),
-            automaticallyImplyLeading: !_vm.pedirCiencia,
-          ),
-          bottomNavigationBar: _vm.pedirCiencia
-              ? BarraDeCiencia(aoConfirmar: _vm.confirmando ? null : _confirmar)
-              : null,
-          body: switch (_vm.situacao) {
-            SituacaoDoAviso.carregando =>
-              const Center(child: CircularProgressIndicator()),
-            SituacaoDoAviso.indisponivel =>
-              AvisoIndisponivel(aoTentarDeNovo: _vm.carregar),
-            SituacaoDoAviso.pronto =>
-              TextoDoAviso(versaoEData: _vm.versaoEData, linhas: _vm.linhas),
-          },
+    final vm = context.watch<PrivacidadeViewModel>();
+    return PopScope(
+      canPop: !vm.pedirCiencia,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Aviso de privacidade'),
+          automaticallyImplyLeading: !vm.pedirCiencia,
         ),
+        bottomNavigationBar: vm.pedirCiencia
+            ? BarraDeCiencia(aoConfirmar: vm.confirmando ? null : _confirmar)
+            : null,
+        body: switch (vm.situacao) {
+          SituacaoDoAviso.carregando =>
+            const Center(child: CircularProgressIndicator()),
+          SituacaoDoAviso.indisponivel =>
+            AvisoIndisponivel(aoTentarDeNovo: vm.carregar),
+          SituacaoDoAviso.pronto =>
+            TextoDoAviso(versaoEData: vm.versaoEData, linhas: vm.linhas),
+        },
       ),
     );
   }

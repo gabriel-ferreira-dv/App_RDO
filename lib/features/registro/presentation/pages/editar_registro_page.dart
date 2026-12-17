@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../domain/entities/campos_do_registro.dart';
 import '../../domain/regras/correcao_de_registro.dart';
 import '../viewmodels/editar_registro_view_model.dart';
@@ -9,43 +10,47 @@ import '../widgets/campo_pesquisa_unico.dart';
 // Correção de um registro já feito. Devolve os campos corrigidos (ou null se a
 // pessoa desistir ou nada mudar); quem chama decide onde gravar (no aparelho
 // ou no servidor).
-class EditarRegistroPage extends StatefulWidget {
+class EditarRegistroPage extends StatelessWidget {
   final CamposDoRegistro campos;
 
   // Contexto mostrado no topo ("Feito em 12/10 às 08:15", "De João").
   final String subtitulo;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final EditarRegistroViewModel? viewModel;
-
   const EditarRegistroPage({
     super.key,
     required this.campos,
     this.subtitulo = '',
-    this.viewModel,
   });
 
   @override
-  State<EditarRegistroPage> createState() => _EditarRegistroPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().editarRegistro(campos)
+            ..carregar(),
+      child: EditarRegistroView(subtitulo: subtitulo),
+    );
+  }
 }
 
-class _EditarRegistroPageState extends State<EditarRegistroPage> {
-  late final EditarRegistroViewModel _vm =
-      widget.viewModel ?? Dependencias.editarRegistro(widget.campos);
-  late final _quantidade = TextEditingController(text: _vm.quantidadeInicial);
-  late final _descricao = TextEditingController(text: _vm.descricaoInicial);
+class EditarRegistroView extends StatefulWidget {
+  final String subtitulo;
+
+  const EditarRegistroView({super.key, this.subtitulo = ''});
 
   @override
-  void initState() {
-    super.initState();
-    _vm.carregar();
-  }
+  State<EditarRegistroView> createState() => _EditarRegistroViewState();
+}
+
+class _EditarRegistroViewState extends State<EditarRegistroView> {
+  late final _vm = context.read<EditarRegistroViewModel>();
+  late final _quantidade = TextEditingController(text: _vm.quantidadeInicial);
+  late final _descricao = TextEditingController(text: _vm.descricaoInicial);
 
   @override
   void dispose() {
     _quantidade.dispose();
     _descricao.dispose();
-    _vm.dispose();
     super.dispose();
   }
 
@@ -70,107 +75,105 @@ class _EditarRegistroPageState extends State<EditarRegistroPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(title: const Text('Corrigir registro')),
-        body: _vm.carregando
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [
-                  _Explicacao(subtitulo: widget.subtitulo),
-                  ..._local(),
-                  ..._servico(),
-                  _Medicao(
-                    quantidade: _quantidade,
-                    unidade: _vm.unidade,
-                    aoEscolherUnidade: _vm.escolherUnidade,
-                    aoLimpar: _semMedicao,
+    final vm = context.watch<EditarRegistroViewModel>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Corrigir registro')),
+      body: vm.carregando
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                _Explicacao(subtitulo: widget.subtitulo),
+                ..._local(vm),
+                ..._servico(vm),
+                _Medicao(
+                  quantidade: _quantidade,
+                  unidade: vm.unidade,
+                  aoEscolherUnidade: vm.escolherUnidade,
+                  aoLimpar: _semMedicao,
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: TextField(
+                    controller: _descricao,
+                    minLines: 2,
+                    maxLines: 5,
+                    decoration: const InputDecoration(labelText: 'Descrição'),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: TextField(
-                      controller: _descricao,
-                      minLines: 2,
-                      maxLines: 5,
-                      decoration: const InputDecoration(labelText: 'Descrição'),
-                    ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: FilledButton.icon(
+                    onPressed: _salvar,
+                    icon: const Icon(Icons.check),
+                    label: const Text('Salvar correção'),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: FilledButton.icon(
-                      onPressed: _salvar,
-                      icon: const Icon(Icons.check),
-                      label: const Text('Salvar correção'),
-                    ),
-                  ),
-                ],
-              ),
-      ),
+                ),
+              ],
+            ),
     );
   }
 
-  List<Widget> _local() => [
+  List<Widget> _local(EditarRegistroViewModel vm) => [
         CampoPesquisaUnico(
-          items: _vm.trechos,
+          items: vm.trechos,
           textoPesquisa: 'Trecho',
-          initialValue: _vm.trecho,
-          onSelected: _vm.escolherTrecho,
+          initialValue: vm.trecho,
+          onSelected: vm.escolherTrecho,
         ),
-        if (_vm.pedeKm)
+        if (vm.pedeKm)
           CampoPesquisaUnico(
-            items: _vm.kms,
+            items: vm.kms,
             textoPesquisa: 'KM',
-            initialValue: _vm.km,
-            enabled: _vm.trecho != null,
-            onSelected: _vm.escolherKm,
+            initialValue: vm.km,
+            enabled: vm.trecho != null,
+            onSelected: vm.escolherKm,
           ),
-        if (_vm.pedeVia)
+        if (vm.pedeVia)
           _SeletorDeVia(
-            vias: _vm.vias,
-            escolhida: _vm.via,
-            aoEscolher: _vm.escolherVia,
+            vias: vm.vias,
+            escolhida: vm.via,
+            aoEscolher: vm.escolherVia,
           ),
-        if (_vm.pedeEstaca) ...[
+        if (vm.pedeEstaca) ...[
           CampoPesquisaUnico(
-            items: _vm.rotulosDasEstacas,
+            items: vm.rotulosDasEstacas,
             textoPesquisa: 'Estaca inicial',
-            initialValue: _vm.rotuloNoCampo(_vm.estacaInicial),
-            enabled: _vm.temEstacas,
-            onSelected: _vm.escolherEstacaInicial,
+            initialValue: vm.rotuloNoCampo(vm.estacaInicial),
+            enabled: vm.temEstacas,
+            onSelected: vm.escolherEstacaInicial,
           ),
           CampoPesquisaUnico(
-            items: _vm.rotulosDasEstacas,
+            items: vm.rotulosDasEstacas,
             textoPesquisa: 'Estaca final',
-            initialValue: _vm.rotuloNoCampo(_vm.estacaFinal),
-            enabled: _vm.temEstacas,
-            onSelected: _vm.escolherEstacaFinal,
+            initialValue: vm.rotuloNoCampo(vm.estacaFinal),
+            enabled: vm.temEstacas,
+            onSelected: vm.escolherEstacaFinal,
           ),
         ],
       ];
 
-  List<Widget> _servico() => [
+  List<Widget> _servico(EditarRegistroViewModel vm) => [
         CampoPesquisaUnico(
-          items: _vm.atividades,
+          items: vm.atividades,
           textoPesquisa: 'Atividade',
-          initialValue: _vm.atividade,
-          enabled: _vm.trecho != null,
-          onSelected: _vm.escolherAtividade,
+          initialValue: vm.atividade,
+          enabled: vm.trecho != null,
+          onSelected: vm.escolherAtividade,
         ),
         CampoPesquisaUnico(
-          items: _vm.servicos,
+          items: vm.servicos,
           textoPesquisa: 'Serviço',
-          initialValue: _vm.servico,
-          enabled: _vm.atividade != null,
-          onSelected: _vm.escolherServico,
+          initialValue: vm.servico,
+          enabled: vm.atividade != null,
+          onSelected: vm.escolherServico,
         ),
         CampoPesquisaUnico(
-          items: _vm.passos,
+          items: vm.passos,
           textoPesquisa: 'Passo do serviço',
-          initialValue: _vm.passo,
-          enabled: _vm.passos.isNotEmpty,
-          onSelected: _vm.escolherPasso,
+          initialValue: vm.passo,
+          enabled: vm.passos.isNotEmpty,
+          onSelected: vm.escolherPasso,
         ),
       ];
 }

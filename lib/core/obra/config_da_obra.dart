@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import '../utils/utm.dart';
 
 // Configuração da obra: o que muda de uma obra para outra além dos CSVs
@@ -273,15 +271,3 @@ const ConfigDaObra configPadrao = ConfigDaObra(
 
 // Código da filial desta obra; é também a pasta das fotos no bucket.
 const String filialPadrao = '010152';
-
-// Configuração em uso; telas que dependem dela (mapa) ouvem o notifier.
-final ValueNotifier<ConfigDaObra> obraAtualNotifier =
-    ValueNotifier<ConfigDaObra>(configPadrao);
-
-ConfigDaObra get obraAtual => obraAtualNotifier.value;
-
-// Troca a obra em uso, junto com o fuso das conversões UTM.
-void definirObraAtual(ConfigDaObra config) {
-  zonaUtmAtual = config.zonaUtm;
-  obraAtualNotifier.value = config;
-}

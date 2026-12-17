@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../config/app_config.dart';
 import '../../core/extensions/data_hora_extensions.dart';
 import '../../core/extensions/texto_extensions.dart';
 import 'domain/entities/funcao_equipe.dart';
@@ -134,9 +135,6 @@ class ResultadoEquipe {
 
 // Equipe do dia no apontamento do SIMOVA, pelo encarregado.
 class EquipeSimovaService {
-  EquipeSimovaService._interno();
-  static final EquipeSimovaService instancia = EquipeSimovaService._interno();
-
   // View só com as colunas que o app usa (supabase/add_equipe_apontada.sql).
   static const String tabela = 'equipe_apontamento';
 
@@ -264,9 +262,6 @@ class EquipeSimovaService {
     return lista;
   }
 
-  // Linhas por página do PostgREST (padrão do Supabase).
-  static const int _tamanhoPagina = 1000;
-
   // Teto contra laço infinito (60 mil linhas). Era 1: num dia com mais de
   // 1.000 linhas de apontamento na obra, quem ficava de fora da primeira
   // página saía sem efetivo no RDO e no painel do supervisor.
@@ -289,7 +284,7 @@ class EquipeSimovaService {
   ) async {
     final todas = <Map<String, dynamic>>[];
     for (var pagina = 0; pagina < _maxPaginas; pagina++) {
-      final inicio = pagina * _tamanhoPagina;
+      final inicio = pagina * AppConfig.paginaDoSupabase;
       final lote = await filtro(
         Supabase.instance.client
             .from(tabela)
@@ -299,10 +294,10 @@ class EquipeSimovaService {
           .order('encarregado', ascending: true)
           .order('funcionario', ascending: true)
           .order('funcao', ascending: true)
-          .range(inicio, inicio + _tamanhoPagina - 1);
+          .range(inicio, inicio + AppConfig.paginaDoSupabase - 1);
 
       todas.addAll(lote.cast<Map<String, dynamic>>());
-      if (lote.length < _tamanhoPagina) break;
+      if (lote.length < AppConfig.paginaDoSupabase) break;
     }
     return todas;
   }

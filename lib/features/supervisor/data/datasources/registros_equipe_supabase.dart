@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../config/app_config.dart';
 
 import '../../../../core/extensions/data_hora_extensions.dart';
 
@@ -31,10 +32,9 @@ class RegistrosEquipeSupabase implements RegistrosEquipeRemoto {
   static const String tabelaParalisacoes = 'paralisacoes_app';
   static const String tabelaFotosParalisacao = 'paralisacao_fotos_app';
   static const String tabelaClima = 'clima_dia_app';
-  static const String bucketFotos = 'fotos';
+  static const String bucketFotos = AppConfig.bucketFotos;
 
-  // Linhas por página do Supabase.
-  static const int pagina = 1000;
+  static const int pagina = AppConfig.paginaDoSupabase;
 
   SupabaseClient get _cliente => Supabase.instance.client;
 

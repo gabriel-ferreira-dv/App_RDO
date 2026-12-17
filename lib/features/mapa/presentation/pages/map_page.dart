@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
-import '../../data/datasources/mapas_do_projeto.dart' show centroInicial;
+import '../../../../app/composicao/fabrica_de_view_models.dart';
+import '../../../../core/localizacao_service.dart';
+import '../../data/datasources/mapas_do_projeto.dart';
 import '../viewmodels/mapa_view_model.dart';
 import '../widgets/camada_do_projeto.dart';
 import '../widgets/folha_de_navegacao.dart';
@@ -12,20 +14,29 @@ import '../widgets/paineis_do_mapa.dart';
 // Aba Mapa: satélite, mapas do projeto, onde a pessoa está, ir até uma
 // estaca e medir. O estado fica no MapaViewModel; aqui o desenho e o
 // controle da câmera do mapa.
-class MapPage extends StatefulWidget {
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final MapaViewModel? viewModel;
-
-  const MapPage({super.key, this.viewModel});
+class MapPage extends StatelessWidget {
+  const MapPage({super.key});
 
   @override
-  State<MapPage> createState() => _MapPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) => context.read<FabricaDeViewModels>().mapa(),
+      child: const MapaView(),
+    );
+  }
 }
 
-class _MapPageState extends State<MapPage> {
-  late final MapaViewModel _vm = widget.viewModel ?? Dependencias.mapa();
+class MapaView extends StatefulWidget {
+  const MapaView({super.key});
+
+  @override
+  State<MapaView> createState() => _MapaViewState();
+}
+
+class _MapaViewState extends State<MapaView> {
+  late final _vm = context.read<MapaViewModel>();
   final _mapa = MapController();
-  final _centro = centroInicial;
+  late final _centro = context.read<MapasDoProjeto>().centroInicial;
 
   // Última posição para onde o mapa foi levado seguindo a pessoa.
   LatLng? _seguida;
@@ -34,13 +45,12 @@ class _MapPageState extends State<MapPage> {
   void initState() {
     super.initState();
     _vm.addListener(_seguirAPessoa);
-    Dependencias.iniciarGps();
+    context.read<LocalizacaoService>().iniciar();
   }
 
   @override
   void dispose() {
     _vm.removeListener(_seguirAPessoa);
-    _vm.dispose();
     _mapa.dispose();
     super.dispose();
   }
@@ -70,84 +80,82 @@ class _MapPageState extends State<MapPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _vm,
-      builder: (context, _) => Stack(
-        children: [
-          FlutterMap(
-            mapController: _mapa,
-            options: MapOptions(
-              initialCenter: _centro,
-              initialZoom: 20,
-              minZoom: 18,
-              maxZoom: 22,
-              onTap: (_, ponto) => _vm.tocouNoMapa(ponto),
-              onPositionChanged: (_, porGesto) {
-                if (porGesto) _vm.moveuPorGesto();
-              },
-            ),
-            children: [
-              camadaDeSatelite(),
-              ...camadasDoProjeto(),
-              ..._camadasDaPessoa(),
-              ..._camadasDaMedicao(),
-              ..._camadasDoDestino(),
-            ],
+    final vm = context.watch<MapaViewModel>();
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: _mapa,
+          options: MapOptions(
+            initialCenter: _centro,
+            initialZoom: 20,
+            minZoom: 18,
+            maxZoom: 22,
+            onTap: (_, ponto) => vm.tocouNoMapa(ponto),
+            onPositionChanged: (_, porGesto) {
+              if (porGesto) vm.moveuPorGesto();
+            },
           ),
-          if (_vm.medindo)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: PainelDeMedicao(
-                medicao: _vm.medicao,
-                aoDesfazer: _vm.desfazerPonto,
-                aoLimpar: _vm.limparMedicao,
-              ),
-            ),
-          if (!_vm.medindo && _vm.destino != null)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: PainelDeDestino(
-                titulo: _vm.destino!.descricaoCompleta,
-                distancia: _vm.distanciaAteODestino,
-                aoTrocar: _navegar,
-                aoEncerrar: _vm.limparDestino,
-              ),
-            ),
+          children: [
+            camadaDeSatelite(),
+            ...camadasDoProjeto(context),
+            ..._camadasDaPessoa(vm),
+            ..._camadasDaMedicao(vm),
+            ..._camadasDoDestino(vm),
+          ],
+        ),
+        if (vm.medindo)
           Positioned(
+            left: 12,
             right: 12,
-            bottom: _vm.medindo
-                ? 180
-                : _vm.destino != null
-                    ? 140
-                    : 12,
-            child: BotoesDoMapa(
-              medindo: _vm.medindo,
-              comDestino: _vm.destino != null,
-              seguindoUsuario: _vm.seguindoUsuario,
-              aoNavegar: _navegar,
-              aoVoltarParaMim: _voltarParaMim,
-              aoAlternarMedicao: _vm.alternarMedicao,
+            bottom: 12,
+            child: PainelDeMedicao(
+              medicao: vm.medicao,
+              aoDesfazer: vm.desfazerPonto,
+              aoLimpar: vm.limparMedicao,
             ),
           ),
-        ],
-      ),
+        if (!vm.medindo && vm.destino != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: PainelDeDestino(
+              titulo: vm.destino!.descricaoCompleta,
+              distancia: vm.distanciaAteODestino,
+              aoTrocar: _navegar,
+              aoEncerrar: vm.limparDestino,
+            ),
+          ),
+        Positioned(
+          right: 12,
+          bottom: vm.medindo
+              ? 180
+              : vm.destino != null
+                  ? 140
+                  : 12,
+          child: BotoesDoMapa(
+            medindo: vm.medindo,
+            comDestino: vm.destino != null,
+            seguindoUsuario: vm.seguindoUsuario,
+            aoNavegar: _navegar,
+            aoVoltarParaMim: _voltarParaMim,
+            aoAlternarMedicao: vm.alternarMedicao,
+          ),
+        ),
+      ],
     );
   }
 
   // Onde a pessoa está, com o círculo da precisão do GPS.
-  List<Widget> _camadasDaPessoa() {
-    final posicao = _vm.posicao;
+  List<Widget> _camadasDaPessoa(MapaViewModel vm) {
+    final posicao = vm.posicao;
     if (posicao == null) return const [];
     return [
-      if (_vm.precisaoMetros > 0)
+      if (vm.precisaoMetros > 0)
         CircleLayer(circles: [
           CircleMarker(
             point: posicao,
-            radius: _vm.precisaoMetros,
+            radius: vm.precisaoMetros,
             useRadiusInMeter: true,
             color: Colors.blue.withValues(alpha: 0.15),
             borderColor: Colors.blue.withValues(alpha: 0.5),
@@ -172,8 +180,8 @@ class _MapPageState extends State<MapPage> {
   }
 
   // Pontos, linha e área marcados.
-  List<Widget> _camadasDaMedicao() {
-    final medicao = _vm.medicao;
+  List<Widget> _camadasDaMedicao(MapaViewModel vm) {
+    final medicao = vm.medicao;
     return [
       if (medicao.temArea)
         PolygonLayer(polygons: [
@@ -208,10 +216,10 @@ class _MapPageState extends State<MapPage> {
   }
 
   // A estaca escolhida e a linha até ela (mostra a direção).
-  List<Widget> _camadasDoDestino() {
-    final destino = _vm.destino;
+  List<Widget> _camadasDoDestino(MapaViewModel vm) {
+    final destino = vm.destino;
     if (destino == null) return const [];
-    final posicao = _vm.posicao;
+    final posicao = vm.posicao;
     return [
       if (posicao != null)
         PolylineLayer(polylines: [

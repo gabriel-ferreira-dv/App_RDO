@@ -8,6 +8,9 @@ import 'package:flutter_map/flutter_map.dart' show LatLngBounds;
 import 'package:image/image.dart' as img;
 import 'package:latlong2/latlong.dart';
 
+import '../../../../config/app_config.dart';
+import '../../../../core/rede/cliente_http.dart';
+
 // Mapa em imagem para o PDF: satélite (se houver internet), o mapa do projeto
 // (ortofoto e desenho, dos tiles .webp baixados) e as linhas por cima. Não
 // usa widget: o desenho roda no isolate.
@@ -55,9 +58,6 @@ class RotuloNoMapa {
 }
 
 const int tamanhoDoTile = 256;
-
-const String _urlDosTiles =
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
 
 // Posição em pixels no mundo inteiro (Web Mercator) no [zoom].
 ({double x, double y}) pixelNoMundo(LatLng p, int zoom) {
@@ -413,11 +413,11 @@ Future<List<({Uint8List bytes, int x, int y})>> _baixarTiles(
           tx++)
         (tx: tx, ty: ty),
   ];
-  final cliente = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+  final http = ClienteHttp();
   final baixados = <({Uint8List bytes, int x, int y})>[];
 
   Future<void> baixar(({int tx, int ty}) p) async {
-    final bytes = await _baixarTile(cliente, z, p.tx, p.ty);
+    final bytes = await _baixarTile(http, z, p.tx, p.ty);
     if (bytes == null) return;
     baixados.add((
       bytes: bytes,
@@ -435,24 +435,15 @@ Future<List<({Uint8List bytes, int x, int y})>> _baixarTiles(
       await Future.wait([for (final p in resto.skip(i).take(8)) baixar(p)]);
     }
   } finally {
-    cliente.close(force: true);
+    http.fechar();
   }
   return baixados;
 }
 
-Future<Uint8List?> _baixarTile(HttpClient cliente, int z, int x, int y) async {
+Future<Uint8List?> _baixarTile(ClienteHttp http, int z, int x, int y) async {
   try {
-    final pedido = await cliente
-        .getUrl(Uri.parse('$_urlDosTiles/$z/$y/$x'))
-        .timeout(const Duration(seconds: 8));
-    pedido.headers.set(HttpHeaders.userAgentHeader, 'RDO cbm');
-    final resposta = await pedido.close().timeout(const Duration(seconds: 8));
-    if (resposta.statusCode != 200) {
-      await resposta.drain<void>();
-      return null;
-    }
-    return await consolidateHttpClientResponseBytes(resposta)
-        .timeout(const Duration(seconds: 8));
+    return await http.getBytes('${AppConfig.sateliteUrl}/$z/$y/$x',
+        limite: AppConfig.tempoDaPecaDoMapa);
   } catch (e) {
     debugPrint('Mapa do relatório: tile $z/$y/$x falhou: $e');
     return null;

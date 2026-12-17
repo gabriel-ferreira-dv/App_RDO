@@ -3,9 +3,11 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../config/app_config.dart';
 import '../../core/dados_remotos.dart';
 import '../../core/obra/config_da_obra.dart' show filialPadrao;
-import '../../core/supabase_config.dart';
+import '../../core/obra/obra_atual.dart';
+import '../../core/rede/cliente_http.dart';
 import '../mapa/domain/regras/mapas_da_obra.dart';
 import '../mapa/data/datasources/permissao_mapas_service.dart';
 import '../mapa/data/datasources/navegacao_estacas_service.dart';
@@ -40,9 +42,31 @@ int versaoInstaladaDoMapa({required bool baixado, int? salva}) =>
 // supabase_consultas/dados_por_filial.sql). Servidor ainda sem essa tabela:
 // vale a versoes_dados, a lista única de antes.
 class AtualizacaoDadosService {
-  AtualizacaoDadosService(this._filial);
+  AtualizacaoDadosService(
+    this._filial, {
+    required ObraAtual obra,
+    required DadosRemotos dados,
+    required ClienteHttp http,
+    required AvisosService avisos,
+    required PermissaoMapasService permissaoMapas,
+    required SugestaoGpsService sugestaoGps,
+    required NavegacaoEstacasService navegacao,
+  })  : _obra = obra,
+        _dados = dados,
+        _http = http,
+        _avisos = avisos,
+        _permissaoMapas = permissaoMapas,
+        _sugestaoGps = sugestaoGps,
+        _navegacao = navegacao;
 
   final FilialDoUsuario _filial;
+  final ObraAtual _obra;
+  final DadosRemotos _dados;
+  final ClienteHttp _http;
+  final AvisosService _avisos;
+  final PermissaoMapasService _permissaoMapas;
+  final SugestaoGpsService _sugestaoGps;
+  final NavegacaoEstacasService _navegacao;
 
   static const _prefixoVersao = 'versao_dados_';
 
@@ -50,11 +74,8 @@ class AtualizacaoDadosService {
   // obra atual (instalações de antes da separação por filial).
   static const _chaveFilialDosDados = 'filial_dos_dados';
 
-  // "arquivo" pode ter pastas (010152/20261016-1203/KMxEst.csv): codifica
-  // cada parte, sem trocar as barras.
   String _urlPublica(String arquivo) =>
-      '$supabaseUrl/storage/v1/object/public/dados/'
-      '${arquivo.split('/').map(Uri.encodeComponent).join('/')}';
+      AppConfig.urlPublica(AppConfig.bucketDados, arquivo);
 
   // Linhas (nome, versao, arquivo) dos dados da filial do usuário; [nome]
   // filtra uma só.
@@ -100,13 +121,13 @@ class AtualizacaoDadosService {
       await prefs.remove(chave);
     }
     await prefs.setString(_chaveFilialDosDados, _filial.codigo);
-    SugestaoGpsService.instancia.limparCache();
-    NavegacaoEstacasService.instancia.limparCache();
+    _sugestaoGps.limparCache();
+    _navegacao.limparCache();
   }
 
   Future<ResultadoVerificacao> verificarEAtualizarCsvs() async {
     try {
-      final destinoBase = dirDadosRemotos;
+      final destinoBase = _dados.pasta;
       if (destinoBase == null) {
         return const ResultadoVerificacao(
             csvsAtualizados: [], erro: 'Pasta de dados não inicializada');
@@ -117,22 +138,24 @@ class AtualizacaoDadosService {
       final linhas = await _versoesDoServidor();
       final atualizados = <String>[];
       final overlaysNovos = <String>[];
+      final obra = _obra.config;
 
       for (final linha in linhas) {
         final nome = linha['nome'] as String;
         final versao = linha['versao'] as int;
         final arquivo = linha['arquivo'] as String;
         final salva = prefs.getInt('$_prefixoVersao$nome');
-        final instalada = ehNomeDeMapa(nome)
-            ? versaoInstaladaDoMapa(baixado: mapaBaixado(nome), salva: salva)
+        final instalada = obra.ehNomeDeMapa(nome)
+            ? versaoInstaladaDoMapa(
+                baixado: _dados.mapaBaixado(nome), salva: salva)
             // CSV: a versão 1 vem no APK.
             : salva ?? 1;
         if (versao <= instalada) continue;
 
         // Mapa não baixa sozinho: o usuário confirma.
-        if (ehNomeDeMapa(nome)) {
+        if (obra.ehNomeDeMapa(nome)) {
           // Só oferece mapa dos grupos do usuário.
-          if (PermissaoMapasService.instancia.podeVerMapa(nome)) {
+          if (_permissaoMapas.podeVerMapa(nome)) {
             overlaysNovos.add(nome);
           }
           continue;
@@ -145,10 +168,10 @@ class AtualizacaoDadosService {
 
       if (atualizados.isNotEmpty) {
         // Limpa os caches que guardam o CSV antigo.
-        SugestaoGpsService.instancia.limparCache();
-        NavegacaoEstacasService.instancia.limparCache();
+        _sugestaoGps.limparCache();
+        _navegacao.limparCache();
         // Histórico da tela de Atualizações.
-        await AvisosService.instancia.registrar(
+        await _avisos.registrar(
           'Dados do projeto atualizados',
           'Arquivos baixados: ${atualizados.join(', ')}.',
         );
@@ -172,7 +195,7 @@ class AtualizacaoDadosService {
     void Function(double progresso)? aoProgredir,
   }) async {
     try {
-      final destinoBase = dirDadosRemotos;
+      final destinoBase = _dados.pasta;
       if (destinoBase == null) return 'Pasta de dados não inicializada';
 
       final linhas = await _versoesDoServidor(nome: nome);
@@ -213,15 +236,15 @@ class AtualizacaoDadosService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('$_prefixoVersao$nome', versao);
       // Histórico da tela de Atualizações.
-      await AvisosService.instancia.registrar(
-        '${rotuloDoMapa(nome)} atualizado',
+      await _avisos.registrar(
+        '${_obra.config.rotuloDoMapa(nome)} atualizado',
         'A nova versão do desenho foi baixada e instalada.',
       );
       return null;
     } catch (e) {
       debugPrint('Download do overlay "$nome" falhou: $e');
       // 404 = "arquivo" não bate com o bucket (falta o .zip?).
-      if (e is HttpException && e.message.contains('HTTP 404')) {
+      if (e is RespostaHttp && e.naoEncontrado) {
         return 'Arquivo do mapa não encontrado no servidor — peça para enviar '
             'o mapa de novo pelo painel (Dados da obra)';
       }
@@ -247,35 +270,8 @@ class AtualizacaoDadosService {
     String url,
     File destino, {
     void Function(double progresso)? aoProgredir,
-  }) async {
-    final cliente = HttpClient();
-    try {
-      final requisicao = await cliente.getUrl(Uri.parse(url));
-      final resposta = await requisicao.close();
-      if (resposta.statusCode != 200) {
-        throw HttpException('HTTP ${resposta.statusCode} em $url');
-      }
-
-      // .tmp renomeado no fim: queda de rede não deixa arquivo pela metade.
-      final temporario = File('${destino.path}.tmp');
-      final total = resposta.contentLength;
-      var recebido = 0;
-      final escrita = temporario.openWrite();
-      try {
-        await for (final pedaco in resposta) {
-          escrita.add(pedaco);
-          recebido += pedaco.length;
-          if (aoProgredir != null && total > 0) aoProgredir(recebido / total);
-        }
-      } finally {
-        await escrita.close();
-      }
-      if (destino.existsSync()) destino.deleteSync();
-      temporario.renameSync(destino.path);
-    } finally {
-      cliente.close();
-    }
-  }
+  }) =>
+      _http.baixarArquivo(url, destino, aoProgredir: aoProgredir);
 }
 
 // Entrada do compute. O `await` é essencial: sem ele o isolate morria no

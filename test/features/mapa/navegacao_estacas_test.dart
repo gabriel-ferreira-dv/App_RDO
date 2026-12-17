@@ -1,11 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:namer_app/core/dados_remotos.dart';
+import 'package:namer_app/core/localizacao_service.dart';
+import 'package:namer_app/core/obra/obra_atual.dart';
 import 'package:namer_app/features/mapa/data/datasources/navegacao_estacas_service.dart';
+import 'package:namer_app/features/registro/data/datasources/csv_dados_datasource.dart';
+import 'package:namer_app/features/registro/data/datasources/estaqueamento_service.dart';
+import 'package:namer_app/features/registro/data/datasources/sugestao_gps_service.dart';
 
 // Roda contra o KMxEst.csv e o estacas_coords.csv reais: garante que a
 // cascata trecho → KM → estaca do mapa continua consistente com as planilhas.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final servico = NavegacaoEstacasService.instancia;
+  final obra = ObraAtual();
+  final planilhas = PlanilhasDaObra(DadosRemotos());
+  final estacas = EstaqueamentoService(obra, planilhas);
+  final servico = NavegacaoEstacasService(estacas,
+      SugestaoGpsService(estacas, LocalizacaoService(), obra, planilhas), obra);
 
   test('trechos navegáveis são os que têm mapa embutido', () async {
     final trechos = await servico.trechos();

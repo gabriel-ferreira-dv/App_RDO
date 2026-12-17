@@ -7897,3 +7897,147 @@ Civil;MONTAGEM DE TENDA;Montagem da estrutura (pés e travamento);PÁTIO DE VIGA
 Civil;MONTAGEM DE TENDA;Colocação e fixação da cobertura/lona;PÁTIO DE VIGAS
 Civil;MONTAGEM DE TENDA;Ancoragem / fixação ao solo;PÁTIO DE VIGAS
 Civil;MONTAGEM DE TENDA;Conferência e liberação;PÁTIO DE VIGAS
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C1
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C2
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C3
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C4
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;D2
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;CONTORNO DE FUNDÃO
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;CONTORNO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Compactação;PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);PARALELO DE IBIRAÇU
+Terraplanagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C1
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C1
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C1
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C1
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C1
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C1
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;C1
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C1
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C1
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C2
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C2
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C2
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C2
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C2
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C2
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;C2
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C2
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C2
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C3
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C3
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C3
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C3
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C3
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C3
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;C3
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C3
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C3
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;C4
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;C4
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);C4
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);C4
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;C4
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;C4
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;C4
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);C4
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;C4
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;D2
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;D2
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);D2
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);D2
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;D2
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;D2
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;D2
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);D2
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;D2
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;CONTORNO DE FUNDÃO
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;CONTORNO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Inspeção e marcação dos pontos erodidos;PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Limpeza / remoção do material carreado;PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Regularização e preparo da superfície (degraus/encaixe);PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento e espalhamento de material (reaterro);PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Lançamento de agregados (brita/rachão) na erosão;PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Umectação e homogeneização;PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Compactação;PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Conformação de taludes e drenagem (leiras/descidas);PARALELO DE IBIRAÇU
+Drenagem;CORREÇÃO DE EROSÃO;Acabamento e controle geométrico;PARALELO DE IBIRAÇU

@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/regras/atividades_descricoes.dart';
-
 // Guia das atividades, aberto pelo "O que é cada uma?" da etapa Serviço.
-Future<void> mostrarGuiaDasAtividades(BuildContext context) {
+Future<void> mostrarGuiaDasAtividades(
+    BuildContext context, Map<String, String> descricoes) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -25,7 +24,7 @@ Future<void> mostrarGuiaDasAtividades(BuildContext context) {
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
-            for (final entrada in descricoesAtividades.entries) ...[
+            for (final entrada in descricoes.entries) ...[
               Text(entrada.key,
                   style: theme.textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.bold)),

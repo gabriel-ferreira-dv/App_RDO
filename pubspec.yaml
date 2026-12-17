@@ -40,6 +40,8 @@ dependencies:
   package_info_plus: ^10.2.2
   open_filex: ^4.7.0
   workmanager: ^0.10.10
+  dio: ^5.11.1
+  provider: ^6.1.6
 
 dev_dependencies:
   flutter_test:
@@ -64,26 +66,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo.png
-    - assets/fonts/custom_pt_10.zip
-    - assets/fonts/custom_pt_11.zip
-    - assets/fonts/custom_pt_12.zip
-    - assets/fonts/custom_pt_13.zip
-    - assets/fonts/custom_pt_14.zip
-    - assets/fonts/custom_pt_15.zip
-    - assets/fonts/custom_pt_16.zip
-    - assets/fonts/custom_pt_17.zip
-    - assets/fonts/custom_pt_18.zip
-    - assets/fonts/custom_pt_19.zip
-    - assets/fonts/custom_pt_20.zip
-    - assets/fonts/custom_pt_21.zip
-    - assets/fonts/custom_pt_22.zip
-    - assets/fonts/custom_pt_23.zip
-    - assets/fonts/custom_pt_24.zip
-    - assets/fonts/custom_pt_28.zip
-    - assets/fonts/custom_pt_32.zip
-    - assets/fonts/custom_pt_36.zip
-    - assets/fonts/custom_pt_40.zip
-    - assets/fonts/custom_pt_44.zip
+    # Fonte do texto do carimbo (Roboto, licença Apache 2.0, ao lado).
+    - assets/fonts/roboto_bold.ttf
+    - assets/fonts/roboto_license.txt
     - assets/SevNotaveis.csv
     - assets/KMxEst.csv
     - assets/estacas_coords.csv

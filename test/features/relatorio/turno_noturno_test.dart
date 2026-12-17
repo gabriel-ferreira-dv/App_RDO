@@ -34,7 +34,7 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'matriculas_turno_noturno': ['051395'],
       });
-      final servico = TurnoNoturnoService.instancia;
+      final servico = TurnoNoturnoService();
       await servico.carregarDoAparelho();
 
       expect(servico.ehNoturno('051395'), isTrue);
@@ -44,7 +44,7 @@ void main() {
     });
 
     test('avisa quando a lista muda, e só nesse caso', () async {
-      final servico = TurnoNoturnoService.instancia;
+      final servico = TurnoNoturnoService();
       SharedPreferences.setMockInitialValues({
         'matriculas_turno_noturno': ['051395'],
       });

@@ -1,79 +1,66 @@
 import 'package:flutter/material.dart';
-import '../../../auth/models/usuario.dart';
-import '../../../../app/dependencias.dart';
-import '../../../supervisor/presentation/pages/mapa_avanco_page.dart';
-import '../../relatorio_service.dart';
-import '../../turno_noturno.dart';
-import 'relatorio_form_page.dart';
-import '../../../../core/extensions/data_hora_extensions.dart';
+import 'package:provider/provider.dart';
 
-class RelatorioPage extends StatefulWidget {
+import '../../../../app/composicao/fabrica_de_view_models.dart';
+import '../../../../core/extensions/data_hora_extensions.dart';
+import '../../../auth/models/usuario.dart';
+import '../../../supervisor/presentation/pages/mapa_avanco_page.dart';
+import '../viewmodels/relatorio_view_model.dart';
+import 'relatorio_form_page.dart';
+
+class RelatorioPage extends StatelessWidget {
   final Usuario usuario;
 
   const RelatorioPage({super.key, required this.usuario});
 
   @override
-  State<RelatorioPage> createState() => _RelatorioPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().relatorio(usuario),
+      child: RelatorioView(usuario: usuario),
+    );
+  }
 }
 
-class _RelatorioPageState extends State<RelatorioPage> {
-  // No turno da noite, o relatório gerado de madrugada já abre no dia em que
-  // o turno começou.
-  late DateTime _diaSelecionado = diaDoTurno(DateTime.now(), noturno: _noturno);
-  bool _verificando = false;
+class RelatorioView extends StatelessWidget {
+  final Usuario usuario;
 
-  bool get _noturno => Dependencias.ehNoturno(widget.usuario);
+  const RelatorioView({super.key, required this.usuario});
 
-  String get _dataFormatada {
-    final d = _diaSelecionado;
-    return d.dataCurta;
-  }
-
-  Future<void> _selecionarData() async {
+  Future<void> _selecionarData(BuildContext context) async {
+    final vm = context.read<RelatorioViewModel>();
     final escolhida = await showDatePicker(
       context: context,
-      initialDate: _diaSelecionado,
+      initialDate: vm.dia,
       firstDate: DateTime(2020),
       lastDate: DateTime.now(),
     );
-    if (escolhida != null) {
-      setState(() => _diaSelecionado = escolhida);
-    }
+    if (escolhida != null) vm.escolherDia(escolhida);
   }
 
-  Future<void> _gerarRelatorio() async {
-    setState(() => _verificando = true);
-    try {
-      final grupos = await RelatorioService.instancia.buscarGruposDoDia(
-          widget.usuario.id!, _diaSelecionado,
-          noturno: _noturno);
-      // Dia só de chuva: sem foto de serviço, mas com paralisação.
-      final paradas = grupos.isNotEmpty
-          ? const []
-          : await Dependencias.paralisacoes.listarDoDia(
-              widget.usuario.id!, _diaSelecionado,
-              noturno: _noturno);
-      if (!mounted) return;
-      if (grupos.isEmpty && paradas.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Nenhuma foto nem paralisação encontrada para o '
-                  'dia selecionado')),
-        );
-        return;
-      }
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => RelatorioFormPage(usuario: widget.usuario, dia: _diaSelecionado),
-        ),
+  Future<void> _gerarRelatorio(BuildContext context) async {
+    final vm = context.read<RelatorioViewModel>();
+    final temOQueRelatar = await vm.conferirDia();
+    if (!context.mounted) return;
+    if (!temOQueRelatar) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Nenhuma foto nem paralisação encontrada para o '
+                'dia selecionado')),
       );
-    } finally {
-      if (mounted) setState(() => _verificando = false);
+      return;
     }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RelatorioFormPage(usuario: usuario, dia: vm.dia),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<RelatorioViewModel>();
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -82,14 +69,15 @@ class _RelatorioPageState extends State<RelatorioPage> {
           children: [
             const Icon(Icons.picture_as_pdf_outlined, size: 64),
             const SizedBox(height: 16),
-            const Text('Gerar relatório em PDF', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('Gerar relatório em PDF',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 24),
             OutlinedButton.icon(
-              onPressed: _verificando ? null : _selecionarData,
+              onPressed: vm.verificando ? null : () => _selecionarData(context),
               icon: const Icon(Icons.calendar_today),
-              label: Text(_dataFormatada),
+              label: Text(vm.dia.dataCurta),
             ),
-            if (_noturno)
+            if (vm.noturno)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
@@ -102,12 +90,12 @@ class _RelatorioPageState extends State<RelatorioPage> {
             const SizedBox(height: 24),
             // O mesmo mapa entra no PDF.
             OutlinedButton.icon(
-              onPressed: _verificando
+              onPressed: vm.verificando
                   ? null
                   : () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => MapaAvancoPage.doEncarregado(
-                          usuario: widget.usuario,
-                          dia: _diaSelecionado,
+                          usuario: usuario,
+                          dia: vm.dia,
                         ),
                       )),
               icon: const Icon(Icons.map_outlined),
@@ -115,15 +103,16 @@ class _RelatorioPageState extends State<RelatorioPage> {
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
-              onPressed: _verificando ? null : _gerarRelatorio,
-              icon: _verificando
+              onPressed: vm.verificando ? null : () => _gerarRelatorio(context),
+              icon: vm.verificando
                   ? const SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.picture_as_pdf),
-              label: Text(_verificando ? 'Verificando...' : 'Gerar relatório'),
+              label:
+                  Text(vm.verificando ? 'Verificando...' : 'Gerar relatório'),
             ),
           ],
         ),

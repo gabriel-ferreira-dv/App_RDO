@@ -1,3 +1,4 @@
+import '../../../../core/obra/obra_atual.dart';
 import '../../domain/entities/estaca_do_projeto.dart';
 import '../../domain/regras/vias_estaqueamento.dart';
 import '../../domain/repositories/estaqueamento_repository.dart';
@@ -6,8 +7,10 @@ import 'csv_dados_datasource.dart';
 // Estacas do projeto por trecho/KM/via, do KMxEst.csv. A série sul do C1
 // (2xxx) não está nele: é derivada da norte, com o mesmo KM.
 class EstaqueamentoService implements EstaqueamentoRepository {
-  EstaqueamentoService._interno();
-  static final EstaqueamentoService instancia = EstaqueamentoService._interno();
+  EstaqueamentoService(this._obra, this._planilhas);
+
+  final ObraAtual _obra;
+  final PlanilhasDaObra _planilhas;
 
   List<EstacaDoProjeto>? _cache;
 
@@ -16,15 +19,16 @@ class EstaqueamentoService implements EstaqueamentoRepository {
   Future<List<EstacaDoProjeto>> todas() async {
     if (_cache != null) return _cache!;
 
-    final linhas = await lerDadosCsv(caminhoCSVkm);
+    final obra = _obra.config;
+    final linhas = await _planilhas.ler(caminhoCSVkm);
     // Só trecho e estaca do CSV de coordenadas.
-    final coordenadas = await lerDadosCsv(caminhoCSVestacasCoords);
+    final coordenadas = await _planilhas.ler(caminhoCSVestacasCoords);
 
     // Pista dupla = trecho com estacas da série sul.
     final pistaDupla = <String>{
       for (final linha in coordenadas)
         if (linha.length > 1 &&
-            estacaDaSerieSul(
+            obra.estacaDaSerieSul(
                 int.tryParse(numeroDaEstaca(linha[1].toString())) ?? 0))
           linha[0].toString().trim(),
     };
@@ -44,22 +48,22 @@ class EstaqueamentoService implements EstaqueamentoRepository {
         numero: numero,
         rotulo: rotulo,
         km: linha.length > 3 ? linha[3].toString().trim() : '',
-        via: viaDaEstaca(numero, pistaDupla: pistaDupla.contains(trecho)),
+        via: obra.viaDaEstaca(numero, pistaDupla: pistaDupla.contains(trecho)),
       ));
     }
 
     final derivadas = <EstacaDoProjeto>[];
     for (final estaca in daPlanilha) {
       if (!pistaDupla.contains(estaca.trecho)) continue;
-      if (estacaDaSerieSul(estaca.numero)) continue;
-      final numeroSul = gemeaNaSerieSul(estaca.numero);
+      if (obra.estacaDaSerieSul(estaca.numero)) continue;
+      final numeroSul = obra.gemeaNaSerieSul(estaca.numero);
       if (chavesConhecidas.contains('${estaca.trecho}|$numeroSul')) continue;
       derivadas.add(EstacaDoProjeto(
         trecho: estaca.trecho,
         numero: numeroSul,
         rotulo: '$numeroSul',
         km: estaca.km,
-        via: viaSul,
+        via: obra.viaSul,
         kmDerivado: true,
       ));
     }

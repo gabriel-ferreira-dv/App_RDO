@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart'
     show PostgrestException, StorageException;
+import 'package:namer_app/config/app_config.dart';
 import 'package:namer_app/features/sincronizacao/sincronizacao_service.dart';
 
 class _ClientException implements Exception {}
@@ -94,7 +95,7 @@ void main() {
 
     test('foto maior que o limite é reduzida para a largura máxima', () {
       final enviada = prepararFotoParaUploadParaTeste(salvar(4000, 3000))!;
-      expect(img.decodeJpg(enviada)!.width, larguraMaximaNoServidor);
+      expect(img.decodeJpg(enviada)!.width, AppConfig.larguraMaximaDaFoto);
     });
 
     test('arquivo que sumiu não trava a fila', () {

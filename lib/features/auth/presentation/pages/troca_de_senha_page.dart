@@ -1,70 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../../../core/theme/cores_app.dart';
-import '../../auth_service.dart';
+import '../viewmodels/troca_de_senha_view_model.dart';
 import '../widgets/cabecalho_do_login.dart';
 
 // Aberta no lugar da Home quando a conta entrou com uma senha provisória
 // (perfis_app.trocar_senha). Some sozinha quando a troca é concluída.
-class TrocaDeSenhaPage extends StatefulWidget {
+class TrocaDeSenhaPage extends StatelessWidget {
   final String nome;
   final VoidCallback aoSair;
 
   const TrocaDeSenhaPage({super.key, required this.nome, required this.aoSair});
 
   @override
-  State<TrocaDeSenhaPage> createState() => _TrocaDeSenhaPageState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) => context.read<FabricaDeViewModels>().trocaDeSenha(),
+      child: TrocaDeSenhaView(nome: nome, aoSair: aoSair),
+    );
+  }
 }
 
-class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
-  bool _carregando = false;
-  bool _senhaVisivel = false;
-  String? _erro;
+class TrocaDeSenhaView extends StatelessWidget {
+  final String nome;
+  final VoidCallback aoSair;
 
-  final _novaController = TextEditingController();
-  final _confirmacaoController = TextEditingController();
-
-  // As mesmas regras da troca de senha do painel.
-  bool get _temTamanho => _novaController.text.length >= 8;
-  bool get _temLetra => RegExp(r'\p{L}', unicode: true)
-      .hasMatch(_novaController.text);
-  bool get _temNumero => RegExp(r'\d').hasMatch(_novaController.text);
-  bool get _confere =>
-      _novaController.text.isNotEmpty &&
-      _novaController.text == _confirmacaoController.text;
-  bool get _valida => _temTamanho && _temLetra && _temNumero && _confere;
-
-  @override
-  void dispose() {
-    _novaController.dispose();
-    _confirmacaoController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _salvar() async {
-    if (!_valida) {
-      setState(() => _erro = 'A nova senha ainda não atende às regras abaixo');
-      return;
-    }
-
-    setState(() {
-      _carregando = true;
-      _erro = null;
-    });
-
-    final erro =
-        await AuthService.instancia.trocarSenha(_novaController.text);
-
-    if (!mounted) return;
-    setState(() {
-      _carregando = false;
-      _erro = erro;
-    });
-  }
+  const TrocaDeSenhaView({super.key, required this.nome, required this.aoSair});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final vm = context.watch<TrocaDeSenhaViewModel>();
+    final erro = vm.erro;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -92,7 +61,7 @@ class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 16),
                                     child: Text(
-                                      'Olá, ${widget.nome}. Por segurança, troque '
+                                      'Olá, $nome. Por segurança, troque '
                                       'a senha provisória que você recebeu.',
                                       style: theme.textTheme.bodyMedium,
                                     ),
@@ -100,27 +69,23 @@ class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 12),
                                     child: TextField(
-                                      controller: _novaController,
-                                      obscureText: !_senhaVisivel,
+                                      obscureText: !vm.senhaVisivel,
                                       textInputAction: TextInputAction.next,
-                                      onChanged: (_) => setState(() {}),
+                                      onChanged: vm.mudarNova,
                                       decoration: InputDecoration(
                                         labelText: 'Nova senha',
                                         prefixIcon:
                                             const Icon(Icons.lock_outline),
                                         suffixIcon: IconButton(
-                                          tooltip: _senhaVisivel
+                                          tooltip: vm.senhaVisivel
                                               ? 'Ocultar senha'
                                               : 'Mostrar senha',
                                           icon: Icon(
-                                            _senhaVisivel
+                                            vm.senhaVisivel
                                                 ? Icons.visibility_off_outlined
                                                 : Icons.visibility_outlined,
                                           ),
-                                          onPressed: () => setState(
-                                            () =>
-                                                _senhaVisivel = !_senhaVisivel,
-                                          ),
+                                          onPressed: vm.alternarSenhaVisivel,
                                         ),
                                       ),
                                     ),
@@ -128,10 +93,9 @@ class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 12),
                                     child: TextField(
-                                      controller: _confirmacaoController,
-                                      obscureText: !_senhaVisivel,
-                                      onChanged: (_) => setState(() {}),
-                                      onSubmitted: (_) => _salvar(),
+                                      obscureText: !vm.senhaVisivel,
+                                      onChanged: vm.mudarConfirmacao,
+                                      onSubmitted: (_) => vm.salvar(),
                                       decoration: const InputDecoration(
                                         labelText: 'Confirme a nova senha',
                                         prefixIcon: Icon(Icons.lock_outline),
@@ -140,18 +104,18 @@ class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
                                   ),
                                   _Regra(
                                       texto: 'Pelo menos 8 caracteres',
-                                      ok: _temTamanho),
+                                      ok: vm.temTamanho),
                                   _Regra(
                                       texto: 'Pelo menos uma letra',
-                                      ok: _temLetra),
+                                      ok: vm.temLetra),
                                   _Regra(
                                       texto: 'Pelo menos um número',
-                                      ok: _temNumero),
+                                      ok: vm.temNumero),
                                   _Regra(
                                       texto: 'As duas senhas iguais',
-                                      ok: _confere),
+                                      ok: vm.confere),
                                   const SizedBox(height: 12),
-                                  if (_erro != null)
+                                  if (erro != null)
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(bottom: 12),
@@ -165,7 +129,7 @@ class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
-                                              _erro!,
+                                              erro,
                                               style: TextStyle(
                                                 color: theme.colorScheme.error,
                                               ),
@@ -177,8 +141,9 @@ class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
                                   SizedBox(
                                     width: double.infinity,
                                     child: ElevatedButton(
-                                      onPressed: _carregando ? null : _salvar,
-                                      child: _carregando
+                                      onPressed:
+                                          vm.carregando ? null : vm.salvar,
+                                      child: vm.carregando
                                           ? const SizedBox(
                                               width: 18,
                                               height: 18,
@@ -194,7 +159,7 @@ class _TrocaDeSenhaPageState extends State<TrocaDeSenhaPage> {
                             ),
                           ),
                           TextButton(
-                            onPressed: _carregando ? null : widget.aoSair,
+                            onPressed: vm.carregando ? null : aoSair,
                             child: const Text('Sair'),
                           ),
                         ],

@@ -2,43 +2,45 @@ import 'dart:async';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../core/dados_remotos.dart';
-import '../core/supabase_config.dart';
-import '../core/theme/modo_do_tema.dart';
-import '../features/auth/auth_service.dart';
+import '../config/app_config.dart';
 import '../features/auth/models/usuario.dart';
-import '../features/mapa/data/datasources/permissao_mapas_service.dart';
-import '../features/relatorio/turno_noturno.dart';
-import '../features/sincronizacao/envio_em_segundo_plano.dart';
-import 'dependencias.dart';
+import 'composicao/servicos.dart';
 
 // Camera
 typedef InicioDoApp = ({List<CameraDescription> cameras, Usuario? usuario});
 
-Future<InicioDoApp> inicializarApp() async {
+Future<InicioDoApp> inicializarApp(Servicos s) async {
+  // A Roboto do carimbo vai dentro do APK: a licença dela entra na lista.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['Roboto'],
+        await rootBundle.loadString('assets/fonts/roboto_license.txt'));
+  });
+
   // Sem Supabase o app segue offline só a sincronização para.
   try {
     await Supabase.initialize(
-        url: supabaseUrl, publishableKey: supabasePublishableKey);
+        url: AppConfig.supabaseUrl,
+        publishableKey: AppConfig.supabaseChavePublica);
   } catch (e) {
     debugPrint('Supabase indisponível: $e');
   }
 
   // Pasta dos dados baixados; se falhar, vale o que vem no APK.
   try {
-    await inicializarDadosRemotos();
+    await s.dadosRemotos.preparar();
   } catch (e) {
     debugPrint('Dados remotos indisponíveis: $e');
   }
 
   // Config da obra e grupos de mapa guardados no aparelho, o servidor é lido depois.
-  await Dependencias.configDaObra.carregarDoAparelho();
-  await PermissaoMapasService.instancia.carregarDoAparelho();
-  await TurnoNoturnoService.instancia.carregarDoAparelho();
+  await s.configDaObra.carregarDoAparelho();
+  await s.permissaoMapas.carregarDoAparelho();
+  await s.turnoNoturno.carregarDoAparelho();
   // Claro ou escuro, se o usuário já escolheu.
-  await ModoDoTema.instancia.carregar();
+  await s.modoDoTema.carregar();
 
   List<CameraDescription> cameras = [];
   try {
@@ -50,15 +52,15 @@ Future<InicioDoApp> inicializarApp() async {
   // Sessão salva abre direto na Home.
   Usuario? usuario;
   try {
-    usuario = await AuthService.instancia.restaurarSessao();
+    usuario = await s.auth.restaurarSessao();
   } catch (e) {
     debugPrint('Erro ao restaurar sessão: $e');
   }
   // Cópias antigas da senha (sem sal) viram o formato novo, sem atrasar a abertura.
-  unawaited(AuthService.instancia.protegerCopiasAntigas());
+  unawaited(s.auth.protegerCopiasAntigas());
 
   // Envio quando a rede voltar, mesmo com o app fechado.
-  await EnvioEmSegundoPlano.iniciarNoApp();
+  await s.envio.iniciarNoApp();
 
   return (cameras: cameras, usuario: usuario);
 }

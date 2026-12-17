@@ -21,23 +21,18 @@ class ZonaUtm {
   int get hashCode => Object.hash(fuso, sul);
 }
 
-// Fuso da obra atual; quem troca é a configuração da obra (ver
-// core/obra/config_da_obra.dart).
-ZonaUtm zonaUtmAtual = const ZonaUtm(24);
-
 proj4.Projection _projecao(ZonaUtm zona) =>
     proj4.Projection.get(zona.nome) ??
     proj4.Projection.add(zona.nome, zona.definicao);
 
-LatLng utmParaLatLng(double e, double n, {ZonaUtm? zona}) {
+LatLng utmParaLatLng(double e, double n, {required ZonaUtm zona}) {
   final wgs84 = proj4.Projection.get('EPSG:4326')!;
-  final pt =
-      _projecao(zona ?? zonaUtmAtual).transform(wgs84, proj4.Point(x: e, y: n));
+  final pt = _projecao(zona).transform(wgs84, proj4.Point(x: e, y: n));
   return LatLng(pt.y, pt.x);
 }
 
-proj4.Point latLngParaUtm(LatLng ll, {ZonaUtm? zona}) {
+proj4.Point latLngParaUtm(LatLng ll, {required ZonaUtm zona}) {
   final wgs84 = proj4.Projection.get('EPSG:4326')!;
-  return wgs84.transform(_projecao(zona ?? zonaUtmAtual),
-      proj4.Point(x: ll.longitude, y: ll.latitude));
+  return wgs84.transform(
+      _projecao(zona), proj4.Point(x: ll.longitude, y: ll.latitude));
 }

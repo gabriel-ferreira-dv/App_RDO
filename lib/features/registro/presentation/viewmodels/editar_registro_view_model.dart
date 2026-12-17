@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/estado/descarte_seguro.dart';
+import '../../../../core/obra/obra_atual.dart';
 import '../../domain/entities/campos_do_registro.dart';
 import '../../domain/entities/estaca_do_projeto.dart';
 import '../../domain/entities/grupo_atividade.dart' show formatarQuantidade;
@@ -36,8 +37,10 @@ class EditarRegistroViewModel extends ChangeNotifier with DescarteSeguro {
   EditarRegistroViewModel({
     required CatalogoDaObra catalogo,
     required EstaqueamentoRepository estacas,
+    required ObraAtual obra,
     required this.original,
   })  : _catalogo = catalogo,
+        _obra = obra,
         _estacas = estacas,
         trecho = _ouNulo(original.trecho),
         km = _ouNulo(original.km),
@@ -51,6 +54,7 @@ class EditarRegistroViewModel extends ChangeNotifier with DescarteSeguro {
 
   final CatalogoDaObra _catalogo;
   final EstaqueamentoRepository _estacas;
+  final ObraAtual _obra;
 
   // Como o registro estava.
   final CamposDoRegistro original;
@@ -81,10 +85,10 @@ class EditarRegistroViewModel extends ChangeNotifier with DescarteSeguro {
       : formatarQuantidade(original.quantidade!);
   String get descricaoInicial => original.descricao;
 
-  bool get pedeVia => trechoTemVia(trecho);
-  bool get pedeEstaca => trechoTemEstaca(trecho);
-  bool get pedeKm => trechoTemKm(trecho);
-  List<String> get vias => [viaSul, viaNorte];
+  bool get pedeVia => _obra.config.trechoTemVia(trecho);
+  bool get pedeEstaca => _obra.config.trechoTemEstaca(trecho);
+  bool get pedeKm => _obra.config.trechoTemKm(trecho);
+  List<String> get vias => [_obra.config.viaSul, _obra.config.viaNorte];
 
   ListaDeEstacas get _lista =>
       ListaDeEstacas(_estacasDaLista, km: km ?? '', usaKm: pedeKm);
@@ -217,6 +221,7 @@ class EditarRegistroViewModel extends ChangeNotifier with DescarteSeguro {
     required String descricao,
   }) {
     final r = montarCamposCorrigidos(
+      obra: _obra.config,
       trecho: trecho,
       km: km,
       via: via,

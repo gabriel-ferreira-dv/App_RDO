@@ -1,3 +1,4 @@
+import 'package:namer_app/core/obra/obra_atual.dart';
 import 'package:namer_app/features/registro/domain/entities/estaca_do_projeto.dart';
 import 'package:namer_app/features/registro/domain/entities/foto_com_contexto.dart';
 import 'package:namer_app/features/registro/domain/entities/registro.dart';
@@ -201,4 +202,5 @@ FormularioDeRegistro formularioDeTeste({
       localizacao: localizacao ?? LocalizacaoFalsa(),
       registros: registros ?? RegistrosFalsos(),
       ditado: ditado ?? DitadoFalso(),
+      obra: ObraAtual(),
     );

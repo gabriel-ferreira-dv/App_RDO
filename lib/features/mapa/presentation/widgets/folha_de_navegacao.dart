@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../app/dependencias.dart';
+import '../../../../app/composicao/fabrica_de_view_models.dart';
 import '../../domain/entities/estaca_navegavel.dart';
 import '../viewmodels/escolha_de_estaca_view_model.dart';
 
@@ -15,41 +16,33 @@ Future<EstacaNavegavel?> escolherEstacaParaNavegar(
       builder: (_) => FolhaDeNavegacao(destinoAtual: destinoAtual),
     );
 
-// Trecho → KM → estaca. A folha é dona do ViewModel e o cria uma vez só, no
-// State: o builder da folha roda de novo a cada arrasto, e um ViewModel
-// criado lá trocaria o que está em uso por um novo, sem dados.
-class FolhaDeNavegacao extends StatefulWidget {
+// Trecho → KM → estaca. A folha cria o ViewModel uma vez só, no
+// ChangeNotifierProvider: o builder da folha roda de novo a cada arrasto, e
+// um ViewModel novo trocaria o que está em uso, sem dados.
+class FolhaDeNavegacao extends StatelessWidget {
   // Reabre no trecho e KM deste destino.
   final EstacaNavegavel? destinoAtual;
 
-  // Para testes: um ViewModel já montado no lugar do padrão.
-  final EscolhaDeEstacaViewModel? viewModel;
-
-  const FolhaDeNavegacao({super.key, this.destinoAtual, this.viewModel});
+  const FolhaDeNavegacao({super.key, this.destinoAtual});
 
   @override
-  State<FolhaDeNavegacao> createState() => _FolhaDeNavegacaoState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (context) =>
+          context.read<FabricaDeViewModels>().escolhaDeEstaca(destinoAtual)
+            ..carregar(),
+      child: const FolhaDeNavegacaoView(),
+    );
+  }
 }
 
-class _FolhaDeNavegacaoState extends State<FolhaDeNavegacao> {
-  late final EscolhaDeEstacaViewModel _vm =
-      widget.viewModel ?? Dependencias.escolhaDeEstaca(widget.destinoAtual);
-
-  @override
-  void initState() {
-    super.initState();
-    _vm.carregar();
-  }
-
-  @override
-  void dispose() {
-    _vm.dispose();
-    super.dispose();
-  }
+class FolhaDeNavegacaoView extends StatelessWidget {
+  const FolhaDeNavegacaoView({super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final vm = context.watch<EscolhaDeEstacaViewModel>();
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
@@ -58,85 +51,84 @@ class _FolhaDeNavegacaoState extends State<FolhaDeNavegacao> {
           top: 16,
           bottom: MediaQuery.of(context).viewInsets.bottom + 16,
         ),
-        child: ListenableBuilder(
-          listenable: _vm,
-          builder: (context, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Ir para uma estaca', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 12),
-              if (_vm.carregando)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_vm.semEstacas)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text(
-                    'Nenhuma estaca com coordenada e KM cadastrados — '
-                    'verifique os arquivos do projeto na tela de Atualizações.',
-                  ),
-                )
-              else
-                ..._escolhas(theme),
-            ],
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Ir para uma estaca', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            if (vm.carregando)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (vm.semEstacas)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Nenhuma estaca com coordenada e KM cadastrados — '
+                  'verifique os arquivos do projeto na tela de Atualizações.',
+                ),
+              )
+            else
+              ..._escolhas(context, theme, vm),
+          ],
         ),
       ),
     );
   }
 
-  List<Widget> _escolhas(ThemeData theme) => [
+  List<Widget> _escolhas(
+          BuildContext context, ThemeData theme, EscolhaDeEstacaViewModel vm) =>
+      [
         DropdownButtonFormField<String>(
           // Recria quando o trecho do destino atual chega.
-          key: ValueKey('trecho_${_vm.trecho}'),
-          initialValue: _vm.trecho,
+          key: ValueKey('trecho_${vm.trecho}'),
+          initialValue: vm.trecho,
           decoration: const InputDecoration(
             labelText: 'Trecho',
             border: OutlineInputBorder(),
           ),
           items: [
-            for (final t in _vm.trechos)
+            for (final t in vm.trechos)
               DropdownMenuItem(value: t, child: Text(t)),
           ],
-          onChanged: (t) => t == null ? null : _vm.escolherTrecho(t),
+          onChanged: (t) => t == null ? null : vm.escolherTrecho(t),
         ),
         const SizedBox(height: 12),
-        if (!_vm.semKm) ...[
+        if (!vm.semKm) ...[
           DropdownButtonFormField<String>(
             // Recria ao trocar o trecho, para o KM antigo sair.
-            key: ValueKey('km_${_vm.trecho}'),
-            initialValue: _vm.km,
+            key: ValueKey('km_${vm.trecho}'),
+            initialValue: vm.km,
             decoration: const InputDecoration(
               labelText: 'KM',
               border: OutlineInputBorder(),
             ),
             items: [
-              for (final km in _vm.kms)
+              for (final km in vm.kms)
                 DropdownMenuItem(value: km, child: Text('KM $km')),
             ],
-            onChanged: _vm.trecho == null
+            onChanged: vm.trecho == null
                 ? null
-                : (km) => km == null ? null : _vm.escolherKm(km),
+                : (km) => km == null ? null : vm.escolherKm(km),
           ),
           const SizedBox(height: 12),
         ],
-        if (_vm.km != null) ...[
+        if (vm.km != null) ...[
           Text('Estaca', style: theme.textTheme.labelLarge),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 260),
-            child: _vm.estacas.isEmpty
+            child: vm.estacas.isEmpty
                 ? const Padding(
                     padding: EdgeInsets.all(16),
                     child: Center(child: CircularProgressIndicator()),
                   )
                 : ListView.builder(
                     shrinkWrap: true,
-                    itemCount: _vm.estacas.length,
+                    itemCount: vm.estacas.length,
                     itemBuilder: (_, i) {
-                      final estaca = _vm.estacas[i];
+                      final estaca = vm.estacas[i];
                       return ListTile(
                         dense: true,
                         leading: const Icon(Icons.place_outlined),
